@@ -6,6 +6,15 @@ starts in about 2 seconds, sends only the parts of the screen that changed.
 
 Dependencies: `pyserial`, `Pillow`, `psutil`, `PyYAML` (no numpy).
 
+## Themes
+
+| `orangepi35` | `minimal` |
+|---|---|
+| ![orangepi35 theme](docs/screenshots/orangepi35.png) | ![minimal theme](docs/screenshots/minimal.png) |
+| CPU and network graphs, load average, memory and disk | large clock, bars for CPU, temperature, RAM, disk and load |
+
+Screenshots are rendered with sample data: `.venv/bin/python tools/screenshots.py`.
+
 ## Usage
 
 ```sh
@@ -42,7 +51,7 @@ sudo systemctl enable --now turing-screen
 | `reset_on_start` | `false` | hardware reset at start (+5 s) |
 | `on_exit` | `off` | `off` turns the screen off when stopped, `keep` leaves the last frame |
 
-## Themes
+## Writing themes
 
 A theme is a directory in `themes/` with `theme.yaml` and optional images and fonts.
 Fonts are looked up in the theme directory, then in `fonts/`.
