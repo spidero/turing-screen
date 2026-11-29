@@ -2,7 +2,7 @@
 port: auto            # serial port of the screen, or "auto" (USB 1a86:5722)
 theme: orangepi35     # directory name in themes/ (see: python -m tss --list-themes) or a path
 brightness: 2         # backlight 0-100 %
-refresh: 1            # seconds between screen updates (min 0.5); widgets in a theme may refresh less often (interval)
+refresh: 10           # seconds between screen updates (min 0.5); widgets in a theme may refresh less often (interval)
 language: pl          # date names: pl or en
 net_interface: wlan0  # interface for network widgets, or "auto"
 disk_path: /          # mount point for disk widgets
