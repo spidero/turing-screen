@@ -30,6 +30,9 @@ widgets:
     color: "#fa5a3c"
     line_width: 2
     axis: {color: "#5a7887", font_size: 9, label: "{:.0f}%"}
+  # Load average (1, 5, 15 min) like `uptime`, drawn over the top-right corner of the CPU graph
+  - {type: text, text: "load {load1:.2f} {load5:.2f} {load15:.2f}", pos: [60, 91], size: [164, 14],
+     font_size: 10, color: "#8aa0ad", outline: "#161b23", align: right}
   - {type: text, text: "{cpu_temp:.0f}°C", pos: [58, 161], baseline: 173, size: [60, 16], color: "#fa8c32", interval: 3}
   - {type: bar, value: cpu_temp, pos: [19, 181], size: [206, 6], max: 100, color: "#fa6e32", interval: 3}
 

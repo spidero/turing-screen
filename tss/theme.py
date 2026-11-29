@@ -176,6 +176,9 @@ class TextWidget(Widget):
         self.template = str(spec.get("text", ""))
         self.dynamic = "{" in self.template
         self.color = parse_color(spec.get("color", theme.defaults.get("color")))
+        # Optional outline (stroke) keeps text readable when drawn over a graph
+        self.outline = parse_color(spec["outline"]) if "outline" in spec else None
+        self.outline_width = int(spec.get("outline_width", 2)) if self.outline else 0
         self.align = spec.get("align", "left")
         self.valign = spec.get("valign", "top")
         # Optional absolute screen y of the text baseline: aligns values with labels in a background image
@@ -204,7 +207,8 @@ class TextWidget(Widget):
             y = {"top": 0, "middle": h // 2, "bottom": h}[self.valign]
             v = {"top": "t", "middle": "m", "bottom": "b"}[self.valign]
         anchor = {"left": "l", "center": "m", "right": "r"}[self.align] + v
-        ImageDraw.Draw(canvas).text((x, y), self.state, font=self.font(), fill=self.color, anchor=anchor)
+        ImageDraw.Draw(canvas).text((x, y), self.state, font=self.font(), fill=self.color, anchor=anchor,
+                                    stroke_width=self.outline_width, stroke_fill=self.outline)
 
 
 class BarWidget(Widget):

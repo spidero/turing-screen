@@ -75,6 +75,7 @@ Widgets without data (`rect`, `image`, `text` without `{...}`) are drawn once in
 Each widget is clipped to its `pos`/`size` box; `interval` (seconds) sets how often its value is refreshed.
 Text is aligned to the top of its box (`valign: top|middle|bottom`), or with `baseline: Y` to an absolute
 baseline, which keeps values in line with labels painted in a background image.
+`outline: "#color"` (and `outline_width`, default 2) draws a stroke around text, useful over graphs.
 
 ### Values
 
@@ -83,7 +84,8 @@ baseline, which keeps values in line with labels painted in a background image.
 | `hostname`, `ip`, `net_interface` | text |
 | `now` | current date and time |
 | `uptime` | seconds since boot |
-| `cpu_percent`, `cpu_freq` (MHz), `cpu_ghz`, `cpu_temp`, `gpu_temp`, `load1`, `load5`, `load15` | numbers |
+| `cpu_percent`, `cpu_freq` (MHz), `cpu_ghz`, `cpu_temp`, `gpu_temp` | numbers |
+| `load1`, `load5`, `load15` | load average over 1, 5, 15 minutes (as in `uptime`) |
 | `mem_total`, `mem_used`, `mem_free`, `mem_percent` | bytes / % (free = available) |
 | `disk_total`, `disk_used`, `disk_free`, `disk_percent` | bytes / % |
 | `net_down`, `net_up` (bytes/s), `net_rx`, `net_tx` (bytes since boot) | numbers |
