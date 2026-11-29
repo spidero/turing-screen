@@ -1,5 +1,5 @@
 # Minimal - no background image, everything drawn from widgets.
-# Big clock on top, CPU / RAM / disk / temperature bars below.
+# Big clock on top, CPU / temperature / RAM / disk / load bars below.
 name: Minimal
 orientation: landscape
 size: [480, 320]
@@ -15,24 +15,27 @@ widgets:
   - {type: rect, pos: [12, 12], size: [456, 106], outline: "#1f2a36", radius: 10}
   - {type: rect, pos: [12, 126], size: [456, 136], outline: "#1f2a36", radius: 10}
   - {type: rect, pos: [12, 270], size: [456, 38], outline: "#1f2a36", radius: 10}
-  - {type: text, text: "CPU", pos: [28, 140], size: [60, 20], color: "#7d8b99"}
-  - {type: text, text: "TEMP", pos: [28, 170], size: [60, 20], color: "#7d8b99"}
-  - {type: text, text: "RAM", pos: [28, 200], size: [60, 20], color: "#7d8b99"}
-  - {type: text, text: "DISK", pos: [28, 230], size: [60, 20], color: "#7d8b99"}
+  - {type: text, text: "CPU", pos: [28, 134], size: [60, 20], color: "#7d8b99"}
+  - {type: text, text: "TEMP", pos: [28, 160], size: [60, 20], color: "#7d8b99"}
+  - {type: text, text: "RAM", pos: [28, 186], size: [60, 20], color: "#7d8b99"}
+  - {type: text, text: "DISK", pos: [28, 212], size: [60, 20], color: "#7d8b99"}
+  - {type: text, text: "LOAD", pos: [28, 238], size: [60, 20], color: "#7d8b99"}
 
   # --- clock --------------------------------------------------------------------
   - {type: text, text: "{now:%H:%M:%S}", pos: [12, 18], size: [456, 66], font: Roboto-Bold.ttf, font_size: 60, align: center}
   - {type: text, text: "{now:weekday}, {now:date}", pos: [12, 88], size: [456, 22], color: "#7d8b99", align: center, interval: 60}
 
-  # --- bars ---------------------------------------------------------------------
-  - {type: bar, value: cpu_percent, pos: [92, 145], size: [280, 10], color: "#f0883e", background: "#1f2a36"}
-  - {type: text, text: "{cpu_percent:>3.0f}%", pos: [380, 140], size: [76, 20], align: right}
-  - {type: bar, value: cpu_temp, min: 30, max: 85, pos: [92, 175], size: [280, 10], color: "#f85149", background: "#1f2a36", interval: 3}
-  - {type: text, text: "{cpu_temp:.0f}°C", pos: [380, 170], size: [76, 20], align: right, interval: 3}
-  - {type: bar, value: mem_percent, pos: [92, 205], size: [280, 10], color: "#3fb9d0", background: "#1f2a36", interval: 5}
-  - {type: text, text: "{mem_used:size}", pos: [380, 200], size: [76, 20], align: right, interval: 5}
-  - {type: bar, value: disk_percent, pos: [92, 235], size: [280, 10], color: "#a371f7", background: "#1f2a36", interval: 30}
-  - {type: text, text: "{disk_percent:.0f}%", pos: [380, 230], size: [76, 20], align: right, interval: 30}
+  # --- bars (value column 310-456 is wide enough for three load averages) -------
+  - {type: bar, value: cpu_percent, pos: [92, 139], size: [210, 10], color: "#f0883e", background: "#1f2a36"}
+  - {type: text, text: "{cpu_percent:>3.0f}%", pos: [310, 134], size: [146, 20], align: right}
+  - {type: bar, value: cpu_temp, min: 30, max: 85, pos: [92, 165], size: [210, 10], color: "#f85149", background: "#1f2a36", interval: 3}
+  - {type: text, text: "{cpu_temp:.0f}°C", pos: [310, 160], size: [146, 20], align: right, interval: 3}
+  - {type: bar, value: mem_percent, pos: [92, 191], size: [210, 10], color: "#3fb9d0", background: "#1f2a36", interval: 5}
+  - {type: text, text: "{mem_used:size}", pos: [310, 186], size: [146, 20], align: right, interval: 5}
+  - {type: bar, value: disk_percent, pos: [92, 217], size: [210, 10], color: "#a371f7", background: "#1f2a36", interval: 30}
+  - {type: text, text: "{disk_percent:.0f}%", pos: [310, 212], size: [146, 20], align: right, interval: 30}
+  - {type: bar, value: load_percent, pos: [92, 243], size: [210, 10], color: "#56d364", background: "#1f2a36"}
+  - {type: text, text: "{load1:.2f} {load5:.2f} {load15:.2f}", pos: [310, 238], size: [146, 20], font_size: 15, align: right}
 
   # --- footer -------------------------------------------------------------------
   - {type: text, text: "{hostname}", pos: [26, 279], size: [150, 20], font_size: 14, color: "#7d8b99", interval: 60}

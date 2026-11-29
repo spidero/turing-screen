@@ -86,6 +86,7 @@ baseline, which keeps values in line with labels painted in a background image.
 | `uptime` | seconds since boot |
 | `cpu_percent`, `cpu_freq` (MHz), `cpu_ghz`, `cpu_temp`, `gpu_temp` | numbers |
 | `load1`, `load5`, `load15` | load average over 1, 5, 15 minutes (as in `uptime`) |
+| `cpu_count`, `load_percent` | number of CPUs, `load1` relative to it (100 = all cores busy) |
 | `mem_total`, `mem_used`, `mem_free`, `mem_percent` | bytes / % (free = available) |
 | `disk_total`, `disk_used`, `disk_free`, `disk_percent` | bytes / % |
 | `net_down`, `net_up` (bytes/s), `net_rx`, `net_tx` (bytes since boot) | numbers |

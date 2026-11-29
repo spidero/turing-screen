@@ -99,6 +99,8 @@ class Sensors:
         v["cpu_freq"] = freq.current if freq else None  # MHz
         v["cpu_ghz"] = freq.current / 1000 if freq else None
         v["load1"], v["load5"], v["load15"] = psutil.getloadavg()
+        v["cpu_count"] = psutil.cpu_count() or 1
+        v["load_percent"] = 100.0 * v["load1"] / v["cpu_count"]  # 100 % = all cores busy
         # sensors_temperatures() reads every hwmon/thermal file: refresh every 2 s only
         temps = self._cached("temps", 2.0, self._temperatures)
         v["cpu_temp"] = self._cpu_temp(temps)
