@@ -1,0 +1,78 @@
+# OrangePi35 - ported from the turing-smart-screen-python theme of the same name.
+# Static frames and labels are part of background.png; widgets below draw only the data.
+name: OrangePi35
+orientation: landscape
+size: [480, 320]
+background: background.png
+
+defaults:
+  font: RobotoMono-Bold.ttf
+  font_size: 12
+  color: "#f0f4f8"
+
+widgets:
+  # --- top bar ------------------------------------------------------------------
+  - {type: text, text: "{hostname}", pos: [50, 13], size: [116, 16], font_size: 11, interval: 60}
+  - {type: text, text: "{ip}", pos: [200, 13], size: [122, 16], font_size: 11, color: "#82e6a0", interval: 5}
+  - {type: text, text: "{uptime:dur}", pos: [356, 13], size: [110, 16], font_size: 11, color: "#fa963c"}
+
+  # --- CPU ----------------------------------------------------------------------
+  - {type: text, text: "{cpu_percent:.0f}%", pos: [56, 56], size: [48, 16], color: "#fa8c32"}
+  - {type: text, text: "{cpu_ghz:.2f} GHz", pos: [152, 56], size: [74, 16], interval: 5}
+  - {type: bar, value: cpu_percent, pos: [19, 76], size: [206, 6], color: "#fa8c32"}
+  - type: graph
+    value: cpu_percent
+    pos: [18, 90]
+    size: [208, 62]
+    min: 0
+    max: 100
+    history: 50
+    color: "#fa5a3c"
+    line_width: 2
+    axis: {color: "#5a7887", font_size: 9, label: "{:.0f}%"}
+  - {type: text, text: "{cpu_temp:.0f}°C", pos: [58, 161], size: [60, 16], color: "#fa8c32", interval: 3}
+  - {type: bar, value: cpu_temp, pos: [19, 181], size: [206, 6], max: 100, color: "#fa6e32", interval: 3}
+
+  # --- date and time ------------------------------------------------------------
+  - {type: text, text: "{now:date}", pos: [18, 198], size: [118, 16], color: "#c8d2dc", interval: 60}
+  - {type: text, text: "{now:%H:%M:%S}", pos: [140, 198], size: [86, 16], align: right}
+
+  # --- network (interface name is part of the background) ------------------------
+  - {type: text, text: "{net_down:rate}", pos: [290, 56], size: [102, 16], font_size: 11, color: "#82e6a0"}
+  - {type: text, text: "{net_rx:size}", pos: [394, 56], size: [70, 16], font_size: 11, color: "#c8d2dc", align: right}
+  - type: graph
+    value: net_down
+    pos: [254, 74]
+    size: [208, 58]
+    min: 0
+    max: 10240          # autoscale never goes below 10 KB/s
+    autoscale: true
+    history: 50
+    color: "#82e6a0"
+    axis: {color: "#5a7887", font_size: 9, label: "{:size}"}
+  - {type: text, text: "{net_up:rate}", pos: [290, 140], size: [102, 16], font_size: 11, color: "#fa8c32"}
+  - {type: text, text: "{net_tx:size}", pos: [394, 140], size: [70, 16], font_size: 11, color: "#c8d2dc", align: right}
+  - type: graph
+    value: net_up
+    pos: [254, 158]
+    size: [208, 58]
+    min: 0
+    max: 10240
+    autoscale: true
+    history: 50
+    color: "#fa8c32"
+    axis: {color: "#5a7887", font_size: 9, label: "{:size}"}
+
+  # --- memory -------------------------------------------------------------------
+  - {type: text, text: "{mem_total:size}", pos: [62, 248], size: [74, 16], interval: 60}
+  - {type: text, text: "{mem_percent:.0f}%", pos: [176, 248], size: [50, 16], color: "#38c8d7", align: right, interval: 5}
+  - {type: bar, value: mem_percent, pos: [19, 269], size: [206, 7], color: "#38c8d7", interval: 5}
+  - {type: text, text: "{mem_used:size}", pos: [54, 287], size: [66, 16], color: "#fa8c32", interval: 5}
+  - {type: text, text: "{mem_free:size}", pos: [162, 287], size: [66, 16], color: "#82e6a0", interval: 5}
+
+  # --- disk ---------------------------------------------------------------------
+  - {type: text, text: "{disk_total:size}", pos: [298, 248], size: [74, 16], interval: 60}
+  - {type: text, text: "{disk_percent:.0f}%", pos: [412, 248], size: [50, 16], color: "#38c8d7", align: right, interval: 10}
+  - {type: bar, value: disk_percent, pos: [255, 269], size: [206, 7], color: "#38c8d7", interval: 10}
+  - {type: text, text: "{disk_used:size}", pos: [290, 287], size: [66, 16], color: "#fa8c32", interval: 10}
+  - {type: text, text: "{disk_free:size}", pos: [398, 287], size: [66, 16], color: "#82e6a0", interval: 10}

@@ -1,0 +1,404 @@
+"""Theme loading and rendering.
+
+A theme is a directory with theme.yaml (and optional images). Static widgets are baked into the
+base image once; dynamic widgets are redrawn every tick into their own box, so only boxes whose
+pixels really changed are sent to the screen.
+"""
+
+import datetime as dt
+import logging
+import math
+import string
+import time
+from collections import deque
+from pathlib import Path
+from typing import Iterator, Optional
+
+import yaml
+from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFont
+
+log = logging.getLogger(__name__)
+
+ROOT = Path(__file__).resolve().parent.parent
+THEMES_DIR = ROOT / "themes"
+FONTS_DIR = ROOT / "fonts"
+
+MONTHS = {
+    "pl": ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"],
+    "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+}
+WEEKDAYS = {
+    "pl": ["pon", "wt", "śr", "czw", "pt", "sob", "nd"],
+    "en": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+}
+UNITS = ["B", "K", "M", "G", "T"]
+
+
+# --- value formatting -------------------------------------------------------------
+
+def human_size(value: float, unit: Optional[str] = None, decimals: Optional[int] = None) -> str:
+    """1536 -> '1.5K'. With unit fixed ('M') the value is always shown in that unit."""
+    if unit:
+        idx = UNITS.index(unit.upper())
+    else:
+        idx = 0
+        while abs(value) >= 1024.0 ** (idx + 1) and idx < len(UNITS) - 1:
+            idx += 1
+    scaled = value / (1024.0 ** idx)
+    if decimals is None:
+        decimals = 1 if abs(scaled) < 10 and idx > 0 else 0
+    return f"{scaled:.{decimals}f}{UNITS[idx]}"
+
+
+def human_duration(seconds: float) -> str:
+    seconds = int(seconds)
+    days, rest = divmod(seconds, 86400)
+    hours, rest = divmod(rest, 3600)
+    minutes, secs = divmod(rest, 60)
+    if days:
+        return f"{days}d {hours:02d}:{minutes:02d}"
+    return f"{hours}:{minutes:02d}:{secs:02d}"
+
+
+class ValueFormatter(string.Formatter):
+    """str.format with extra specs. A spec may end with an alignment like '>8' or '<10'.
+
+    {x:size}  {x:size/M}  {x:size/G.1}   bytes, auto or fixed unit, optional decimals
+    {x:rate}                              bytes per second, e.g. '5.7M/s'
+    {x:dur}                               seconds as '1d 02:14' or '0:14:05'
+    {now:date}  {now:weekday}             localized date ('29 lis 2026'), weekday name
+    {now:%H:%M:%S}                        any strftime pattern
+    Missing values (None) are shown as '--'.
+    """
+
+    def __init__(self, language: str = "pl"):
+        super().__init__()
+        self.language = language if language in MONTHS else "en"
+
+    @staticmethod
+    def _split_align(spec: str):
+        for i, ch in enumerate(spec):
+            if ch in "<>^" and spec[i + 1:].isdigit():
+                return spec[:i], spec[i:]
+        return spec, ""
+
+    def format_field(self, value, spec):
+        base, align = self._split_align(spec)
+        kind, _, arg = base.partition("/")
+        if value is None or (isinstance(value, float) and math.isnan(value)):
+            text = "--"
+        elif kind in ("size", "rate"):
+            unit, _, dec = arg.partition(".")
+            text = human_size(float(value), unit or None, int(dec) if dec else None)
+            if kind == "rate":
+                text += "/s"
+        elif kind == "dur":
+            text = human_duration(value)
+        elif kind == "date" and isinstance(value, dt.datetime):
+            text = f"{value.day} {MONTHS[self.language][value.month - 1]} {value.year}"
+        elif kind == "weekday" and isinstance(value, dt.datetime):
+            text = WEEKDAYS[self.language][value.weekday()]
+        else:
+            return super().format_field(value, spec)
+        return format(text, align) if align else text
+
+
+# --- helpers ----------------------------------------------------------------------
+
+def parse_color(value, default=(255, 255, 255)):
+    if value is None:
+        return default
+    if isinstance(value, str):
+        value = value.strip()
+        if "," in value and not value.startswith(("#", "rgb")):
+            return tuple(int(p) for p in value.split(","))
+        return ImageColor.getrgb(value)
+    return tuple(int(p) for p in value)
+
+
+_font_cache = {}
+
+
+def load_font(name: str, size: int, theme_dir: Path) -> ImageFont.FreeTypeFont:
+    key = (name, size, theme_dir)
+    if key not in _font_cache:
+        for candidate in (theme_dir / name, FONTS_DIR / name, Path(name)):
+            if candidate.is_file():
+                _font_cache[key] = ImageFont.truetype(str(candidate), size)
+                break
+        else:
+            raise FileNotFoundError(f"font not found: {name}")
+    return _font_cache[key]
+
+
+# --- widgets ----------------------------------------------------------------------
+
+class Widget:
+    dynamic = True
+
+    def __init__(self, spec: dict, theme: "Theme"):
+        self.spec = spec
+        self.theme = theme
+        x, y = spec.get("pos", (0, 0))
+        w, h = spec.get("size", (0, 0))
+        self.box = (int(x), int(y), int(x) + int(w), int(y) + int(h))
+        self.interval = float(spec.get("interval", 1))
+        self._last_update = -math.inf
+        self.state = None
+
+    @property
+    def size(self):
+        return self.box[2] - self.box[0], self.box[3] - self.box[1]
+
+    def maybe_update(self, values: dict, now: float):
+        if now - self._last_update >= self.interval - 0.05:
+            self._last_update = now
+            self.update(values)
+
+    def update(self, values: dict):
+        pass
+
+    def draw(self, canvas: Image.Image):
+        """Draw onto a crop of the widget box (clipped to the box)."""
+        pass
+
+    def font(self):
+        return load_font(self.spec.get("font", self.theme.defaults.get("font", "RobotoMono-Bold.ttf")),
+                         int(self.spec.get("font_size", self.theme.defaults.get("font_size", 12))),
+                         self.theme.dir)
+
+
+class TextWidget(Widget):
+    def __init__(self, spec, theme):
+        super().__init__(spec, theme)
+        self.template = str(spec.get("text", ""))
+        self.dynamic = "{" in self.template
+        self.color = parse_color(spec.get("color", theme.defaults.get("color")))
+        self.align = spec.get("align", "left")
+        self.valign = spec.get("valign", "top")
+        if not self.dynamic:
+            self.state = self.template
+
+    def update(self, values):
+        try:
+            self.state = self.theme.formatter.vformat(self.template, (), values)
+        except (KeyError, ValueError, TypeError) as e:
+            log.warning("text %r: %s", self.template, e)
+            self.state = "?"
+
+    def draw(self, canvas):
+        if not self.state:
+            return
+        w, h = canvas.size
+        x = {"left": 0, "center": w // 2, "right": w}[self.align]
+        y = {"top": 0, "middle": h // 2, "bottom": h}[self.valign]
+        anchor = {"left": "l", "center": "m", "right": "r"}[self.align] + \
+                 {"top": "t", "middle": "m", "bottom": "b"}[self.valign]
+        ImageDraw.Draw(canvas).text((x, y), self.state, font=self.font(), fill=self.color, anchor=anchor)
+
+
+class BarWidget(Widget):
+    def __init__(self, spec, theme):
+        super().__init__(spec, theme)
+        self.key = spec["value"]
+        self.min = float(spec.get("min", 0))
+        self.max = float(spec.get("max", 100))
+        self.color = parse_color(spec.get("color"))
+        self.background = parse_color(spec["background"]) if "background" in spec else None
+        self.outline = parse_color(spec["outline"]) if "outline" in spec else None
+        self.state = 0.0
+
+    def update(self, values):
+        v = values.get(self.key)
+        if v is None:
+            self.state = 0.0
+        else:
+            self.state = max(0.0, min(1.0, (float(v) - self.min) / (self.max - self.min)))
+
+    def draw(self, canvas):
+        w, h = canvas.size
+        d = ImageDraw.Draw(canvas)
+        if self.background:
+            d.rectangle((0, 0, w - 1, h - 1), fill=self.background)
+        filled = round(self.state * w)
+        if filled > 0:
+            d.rectangle((0, 0, filled - 1, h - 1), fill=self.color)
+        if self.outline:
+            d.rectangle((0, 0, w - 1, h - 1), outline=self.outline)
+
+
+class GraphWidget(Widget):
+    """Scrolling line graph, newest value on the right."""
+
+    def __init__(self, spec, theme):
+        super().__init__(spec, theme)
+        self.key = spec["value"]
+        self.min = float(spec.get("min", 0))
+        self.max = float(spec.get("max", 100))
+        self.autoscale = bool(spec.get("autoscale", False))
+        self.color = parse_color(spec.get("color"))
+        self.line_width = int(spec.get("line_width", 2))
+        self.fill = parse_color(spec["fill"]) if "fill" in spec else None
+        self.history = deque([None] * int(spec.get("history", 60)), maxlen=int(spec.get("history", 60)))
+        axis = spec.get("axis", {}) or {}
+        self.axis = bool(axis) if not isinstance(axis, bool) else axis
+        axis = axis if isinstance(axis, dict) else {}
+        self.axis_color = parse_color(axis.get("color", "#5a7887"))
+        self.axis_font_size = int(axis.get("font_size", 9))
+        self.axis_label = axis.get("label", "{:.0f}")
+        self.axis_outline = parse_color(axis.get("outline")) if axis.get("outline") else None
+        self.grid = parse_color(axis["grid"]) if "grid" in axis else None
+
+    def update(self, values):
+        v = values.get(self.key)
+        self.history.append(None if v is None else float(v))
+
+    def _scale(self):
+        lo, hi = self.min, self.max
+        if self.autoscale:
+            data = [v for v in self.history if v is not None]
+            peak = max(data) if data else 0.0
+            hi = max(peak * 1.15, self.max)
+        return lo, hi if hi > lo else lo + 1
+
+    def draw(self, canvas):
+        w, h = canvas.size
+        d = ImageDraw.Draw(canvas)
+        lo, hi = self._scale()
+        if self.grid:
+            for frac in (0.25, 0.5, 0.75):
+                yy = round((h - 1) * frac)
+                for xx in range(0, w, 4):
+                    d.point((xx, yy), fill=self.grid)
+        n = len(self.history)
+        step = (w - 1) / max(n - 1, 1)
+        pad = self.line_width // 2
+        points = []
+        segments = []
+        for i, v in enumerate(self.history):
+            if v is None:
+                if len(points) > 1:
+                    segments.append(points)
+                points = []
+                continue
+            frac = (min(max(v, lo), hi) - lo) / (hi - lo)
+            y = pad + (h - 1 - 2 * pad) * (1 - frac)
+            points.append((i * step, y))
+        if len(points) > 1:
+            segments.append(points)
+        for seg in segments:
+            if self.fill:
+                d.polygon(seg + [(seg[-1][0], h - 1), (seg[0][0], h - 1)], fill=self.fill)
+            d.line(seg, fill=self.color, width=self.line_width, joint="curve")
+        if self.axis:
+            d.line((0, 0, 0, h - 1), fill=self.axis_color)
+            d.line((0, h - 1, w - 1, h - 1), fill=self.axis_color)
+            font = load_font("Roboto-Bold.ttf", self.axis_font_size, self.theme.dir)
+            label = self.theme.formatter.format(self.axis_label, hi)
+            # Outline in the background color keeps the label readable over the line
+            outline = self.axis_outline or canvas.getpixel((w - 1, 0))
+            d.text((3, 1), label, font=font, fill=self.axis_color, anchor="lt",
+                   stroke_width=2, stroke_fill=outline)
+
+
+class RectWidget(Widget):
+    dynamic = False
+
+    def draw(self, canvas):
+        w, h = canvas.size
+        fill = parse_color(self.spec["fill"]) if "fill" in self.spec else None
+        outline = parse_color(self.spec["outline"]) if "outline" in self.spec else None
+        ImageDraw.Draw(canvas).rounded_rectangle(
+            (0, 0, w - 1, h - 1), radius=int(self.spec.get("radius", 0)),
+            fill=fill, outline=outline, width=int(self.spec.get("width", 1)))
+
+
+class ImageWidget(Widget):
+    dynamic = False
+
+    def __init__(self, spec, theme):
+        super().__init__(spec, theme)
+        self.image = Image.open(theme.dir / spec["path"]).convert("RGBA")
+        if spec.get("size"):
+            self.image = self.image.resize(self.size)
+        else:
+            x, y = self.box[:2]
+            self.box = (x, y, x + self.image.width, y + self.image.height)
+
+    def draw(self, canvas):
+        canvas.paste(self.image, (0, 0), self.image)
+
+
+WIDGETS = {"text": TextWidget, "bar": BarWidget, "graph": GraphWidget, "rect": RectWidget, "image": ImageWidget}
+
+
+# --- theme ------------------------------------------------------------------------
+
+def list_themes() -> list:
+    return sorted(p.parent.name for p in THEMES_DIR.glob("*/theme.yaml"))
+
+
+class Theme:
+    def __init__(self, name_or_path: str, language: str = "pl"):
+        path = Path(name_or_path)
+        self.dir = path if path.is_dir() else THEMES_DIR / name_or_path
+        data = yaml.safe_load((self.dir / "theme.yaml").read_text(encoding="utf-8"))
+        self.name = data.get("name", self.dir.name)
+        self.orientation = data.get("orientation", "landscape")
+        self.size = tuple(data.get("size", (480, 320)))
+        self.defaults = data.get("defaults", {}) or {}
+        self.formatter = ValueFormatter(data.get("language", language))
+
+        bg = data.get("background", "#000000")
+        if (self.dir / str(bg)).is_file():
+            self.base = Image.open(self.dir / bg).convert("RGB").resize(self.size)
+        else:
+            self.base = Image.new("RGB", self.size, parse_color(bg))
+
+        self.widgets = []
+        for spec in data.get("widgets", []):
+            cls = WIDGETS.get(spec.get("type"))
+            if cls is None:
+                raise ValueError(f"unknown widget type: {spec.get('type')}")
+            widget = cls(spec, self)
+            if widget.dynamic:
+                self.widgets.append(widget)
+            else:
+                self._paint(self.base, widget)  # static: bake into the base image once
+
+    @staticmethod
+    def _paint(frame: Image.Image, widget: Widget):
+        if widget.size[0] <= 0 or widget.size[1] <= 0:
+            return
+        region = frame.crop(widget.box)
+        widget.draw(region)
+        frame.paste(region, widget.box[:2])
+
+
+class Renderer:
+    """Keeps the last frame sent to the screen and yields only the changed regions."""
+
+    def __init__(self, theme: Theme):
+        self.theme = theme
+        self.sent = None  # last frame on the screen
+
+    def render(self, values: dict, now: Optional[float] = None) -> Image.Image:
+        now = time.monotonic() if now is None else now
+        frame = self.theme.base.copy()
+        for widget in self.theme.widgets:
+            widget.maybe_update(values, now)
+            Theme._paint(frame, widget)
+        return frame
+
+    def changes(self, frame: Image.Image) -> Iterator:
+        """Yield (x, y, image) regions that differ from what is on the screen."""
+        if self.sent is None:
+            yield 0, 0, frame
+        else:
+            for widget in self.theme.widgets:
+                bx, by = widget.box[:2]
+                diff = ImageChops.difference(frame.crop(widget.box), self.sent.crop(widget.box)).getbbox()
+                if diff:
+                    x0, y0, x1, y1 = diff
+                    yield bx + x0, by + y0, frame.crop((bx + x0, by + y0, bx + x1, by + y1))
+        self.sent = frame

@@ -1,0 +1,40 @@
+# Minimal - no background image, everything drawn from widgets.
+# Big clock on top, CPU / RAM / disk / temperature bars below.
+name: Minimal
+orientation: landscape
+size: [480, 320]
+background: "#0b0f14"
+
+defaults:
+  font: RobotoMono-Bold.ttf
+  font_size: 16
+  color: "#e6edf3"
+
+widgets:
+  # --- static frames and labels (baked into the base image) ----------------------
+  - {type: rect, pos: [12, 12], size: [456, 106], outline: "#1f2a36", radius: 10}
+  - {type: rect, pos: [12, 126], size: [456, 136], outline: "#1f2a36", radius: 10}
+  - {type: rect, pos: [12, 270], size: [456, 38], outline: "#1f2a36", radius: 10}
+  - {type: text, text: "CPU", pos: [28, 140], size: [60, 20], color: "#7d8b99"}
+  - {type: text, text: "TEMP", pos: [28, 170], size: [60, 20], color: "#7d8b99"}
+  - {type: text, text: "RAM", pos: [28, 200], size: [60, 20], color: "#7d8b99"}
+  - {type: text, text: "DISK", pos: [28, 230], size: [60, 20], color: "#7d8b99"}
+
+  # --- clock --------------------------------------------------------------------
+  - {type: text, text: "{now:%H:%M:%S}", pos: [12, 18], size: [456, 66], font: Roboto-Bold.ttf, font_size: 60, align: center}
+  - {type: text, text: "{now:weekday}, {now:date}", pos: [12, 88], size: [456, 22], color: "#7d8b99", align: center, interval: 60}
+
+  # --- bars ---------------------------------------------------------------------
+  - {type: bar, value: cpu_percent, pos: [92, 145], size: [280, 10], color: "#f0883e", background: "#1f2a36"}
+  - {type: text, text: "{cpu_percent:>3.0f}%", pos: [380, 140], size: [76, 20], align: right}
+  - {type: bar, value: cpu_temp, min: 30, max: 85, pos: [92, 175], size: [280, 10], color: "#f85149", background: "#1f2a36", interval: 3}
+  - {type: text, text: "{cpu_temp:.0f}°C", pos: [380, 170], size: [76, 20], align: right, interval: 3}
+  - {type: bar, value: mem_percent, pos: [92, 205], size: [280, 10], color: "#3fb9d0", background: "#1f2a36", interval: 5}
+  - {type: text, text: "{mem_used:size}", pos: [380, 200], size: [76, 20], align: right, interval: 5}
+  - {type: bar, value: disk_percent, pos: [92, 235], size: [280, 10], color: "#a371f7", background: "#1f2a36", interval: 30}
+  - {type: text, text: "{disk_percent:.0f}%", pos: [380, 230], size: [76, 20], align: right, interval: 30}
+
+  # --- footer -------------------------------------------------------------------
+  - {type: text, text: "{hostname}", pos: [26, 279], size: [150, 20], font_size: 14, color: "#7d8b99", interval: 60}
+  - {type: text, text: "{ip}", pos: [170, 279], size: [140, 20], font_size: 14, color: "#56d364", align: center, interval: 5}
+  - {type: text, text: "up {uptime:dur}", pos: [300, 279], size: [154, 20], font_size: 14, color: "#7d8b99", align: right}

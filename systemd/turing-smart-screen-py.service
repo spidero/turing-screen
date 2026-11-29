@@ -1,0 +1,18 @@
+[Unit]
+Description=Turing Smart Screen system monitor (turing-smart-screen-py)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=spider
+Group=dialout
+WorkingDirectory=/home/spider/turing-smart-screen-py
+ExecStart=/home/spider/turing-smart-screen-py/.venv/bin/python -m tss
+Environment=PYTHONUNBUFFERED=1
+TimeoutStopSec=10
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

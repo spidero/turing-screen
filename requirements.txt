@@ -1,0 +1,4 @@
+pyserial>=3.5
+Pillow>=9.4
+psutil>=5.9
+PyYAML>=6.0
