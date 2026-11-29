@@ -45,6 +45,7 @@ def parse_args(argv=None):
     p.add_argument("-b", "--brightness", type=int, help="backlight 0-100%%")
     p.add_argument("-r", "--refresh", type=float, help="seconds between screen updates")
     p.add_argument("-p", "--port", help="serial port or 'auto'")
+    p.add_argument("--disk-path", help="mount point for disk widgets (e.g. /host in a container)")
     p.add_argument("--list-themes", action="store_true", help="list available themes and exit")
     p.add_argument("--simulate", type=Path, metavar="PNG",
                    help="do not use the screen, render frames and save the last one to PNG")
@@ -134,7 +135,7 @@ def run(config: dict, theme: Theme, sensors: Sensors):
 def main(argv=None):
     args = parse_args(argv)
     config = load_config(args.config)
-    for key in ("theme", "brightness", "port", "refresh"):
+    for key in ("theme", "brightness", "port", "refresh", "disk_path"):
         if getattr(args, key) is not None:
             config[key] = getattr(args, key)
 
