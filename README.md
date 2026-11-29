@@ -1,4 +1,4 @@
-# turing-smart-screen-py
+# turing-screen
 
 Lightweight system monitor for the Turing Smart Screen 3.5" (hardware revision A, USB `1a86:5722`),
 written from scratch in Python. Built for small ARM boards (Orange Pi Zero3): one thread, about 24 MB RAM,
@@ -23,8 +23,8 @@ Deploy to the Orange Pi and run as a service:
 
 ```sh
 tools/deploy.sh spider@192.168.0.102            # rsync + virtualenv
-sudo install -m 644 systemd/turing-smart-screen-py.service /etc/systemd/system/
-sudo systemctl enable --now turing-smart-screen-py
+sudo install -m 644 systemd/turing-screen.service /etc/systemd/system/
+sudo systemctl enable --now turing-screen
 ```
 
 ## Configuration (`config.yaml`)
