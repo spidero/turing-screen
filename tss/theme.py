@@ -178,6 +178,8 @@ class TextWidget(Widget):
         self.color = parse_color(spec.get("color", theme.defaults.get("color")))
         self.align = spec.get("align", "left")
         self.valign = spec.get("valign", "top")
+        # Optional absolute screen y of the text baseline: aligns values with labels in a background image
+        self.baseline = int(spec["baseline"]) - self.box[1] if "baseline" in spec else None
         if not self.dynamic:
             self.state = self.template
 
@@ -196,9 +198,12 @@ class TextWidget(Widget):
             return
         w, h = canvas.size
         x = {"left": 0, "center": w // 2, "right": w}[self.align]
-        y = {"top": 0, "middle": h // 2, "bottom": h}[self.valign]
-        anchor = {"left": "l", "center": "m", "right": "r"}[self.align] + \
-                 {"top": "t", "middle": "m", "bottom": "b"}[self.valign]
+        if self.baseline is not None:
+            y, v = self.baseline, "s"
+        else:
+            y = {"top": 0, "middle": h // 2, "bottom": h}[self.valign]
+            v = {"top": "t", "middle": "m", "bottom": "b"}[self.valign]
+        anchor = {"left": "l", "center": "m", "right": "r"}[self.align] + v
         ImageDraw.Draw(canvas).text((x, y), self.state, font=self.font(), fill=self.color, anchor=anchor)
 
 

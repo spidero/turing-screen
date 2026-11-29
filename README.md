@@ -55,6 +55,7 @@ background: background.png    # image file or a color ("#0b0f14")
 defaults: {font: RobotoMono-Bold.ttf, font_size: 12, color: "#f0f4f8"}
 widgets:
   - {type: text, text: "{cpu_percent:.0f}%", pos: [56, 56], size: [48, 16], align: left, interval: 1}
+  - {type: text, text: "{ip}", pos: [200, 13], size: [122, 16], baseline: 25}   # baseline: absolute y of the text baseline
   - {type: bar, value: mem_percent, pos: [19, 269], size: [206, 7], color: "#38c8d7", background: "#1f2a36"}
   - type: graph
     value: net_down
@@ -72,6 +73,8 @@ widgets:
 
 Widgets without data (`rect`, `image`, `text` without `{...}`) are drawn once into the base image.
 Each widget is clipped to its `pos`/`size` box; `interval` (seconds) sets how often its value is refreshed.
+Text is aligned to the top of its box (`valign: top|middle|bottom`), or with `baseline: Y` to an absolute
+baseline, which keeps values in line with labels painted in a background image.
 
 ### Values
 
