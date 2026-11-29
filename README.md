@@ -6,6 +6,15 @@ starts in about 2 seconds, sends only the parts of the screen that changed.
 
 Dependencies: `pyserial`, `Pillow`, `psutil`, `PyYAML` (no numpy).
 
+## Themes
+
+| `orangepi35` | `minimal` |
+|---|---|
+| ![orangepi35 theme](docs/screenshots/orangepi35.png) | ![minimal theme](docs/screenshots/minimal.png) |
+| CPU and network graphs, load average, memory and disk | large clock, bars for CPU, temperature, RAM, disk and load |
+
+Screenshots are rendered with sample data: `.venv/bin/python tools/screenshots.py`.
+
 ## Usage
 
 ```sh
@@ -42,7 +51,7 @@ sudo systemctl enable --now turing-screen
 | `reset_on_start` | `false` | hardware reset at start (+5 s) |
 | `on_exit` | `off` | `off` turns the screen off when stopped, `keep` leaves the last frame |
 
-## Themes
+## Writing themes
 
 A theme is a directory in `themes/` with `theme.yaml` and optional images and fonts.
 Fonts are looked up in the theme directory, then in `fonts/`.
@@ -114,6 +123,15 @@ Serial: 115200 baud, RTS/CTS. Codes: 101 reset, 102 clear, 108 screen off, 109 s
 
 Protocol knowledge comes from [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python);
 this project shares no code with it.
+
+## Support
+
+turing-screen is free and open source. If it runs your screen, you can support its development:
+
+- [GitHub Sponsors](https://github.com/sponsors/spidero)
+- [PayPal](https://paypal.me/spidero)
+
+Support is a voluntary donation and does not buy features or priority.
 
 ## License
 
