@@ -22,7 +22,7 @@ The user must be in the `dialout` group to open the serial port.
 Deploy to the Orange Pi and run as a service:
 
 ```sh
-tools/deploy.sh spider@192.168.0.102            # rsync + virtualenv
+tools/deploy.sh pi@orangepi.local               # rsync + virtualenv into ~/turing-screen
 sudo install -m 644 systemd/turing-screen.service /etc/systemd/system/
 sudo systemctl enable --now turing-screen
 ```
@@ -117,4 +117,5 @@ this project shares no code with it.
 
 ## License
 
+GPL-3.0-or-later, see `LICENSE`.
 Fonts: Roboto and Roboto Mono, Apache License 2.0 (`fonts/LICENSE-Roboto.txt`).

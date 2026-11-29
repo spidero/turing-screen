@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Copy the project to the Orange Pi and (re)create its virtualenv if requirements changed.
-# Usage: tools/deploy.sh [user@host] [--restart]
+# Usage: tools/deploy.sh user@host [--restart]   (or TSS_TARGET=user@host tools/deploy.sh)
 set -euo pipefail
-TARGET="${1:-spider@192.168.0.102}"
+TARGET="${1:-${TSS_TARGET:?usage: tools/deploy.sh user@host [--restart]  (or set TSS_TARGET)}}"
 DIR="turing-screen"
 cd "$(dirname "$0")/.."
 

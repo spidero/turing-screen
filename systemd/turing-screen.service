@@ -3,6 +3,7 @@ Description=Turing Smart Screen system monitor (turing-screen)
 After=network-online.target
 Wants=network-online.target
 
+# Adjust User and the paths below to the account the project is deployed to.
 [Service]
 Type=simple
 User=spider
