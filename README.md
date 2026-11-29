@@ -124,6 +124,15 @@ Serial: 115200 baud, RTS/CTS. Codes: 101 reset, 102 clear, 108 screen off, 109 s
 Protocol knowledge comes from [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python);
 this project shares no code with it.
 
+## Support
+
+turing-screen is free and open source. If it runs your screen, you can support its development:
+
+- [GitHub Sponsors](https://github.com/sponsors/spidero)
+- [PayPal](https://paypal.me/spidero)
+
+Support is a voluntary donation and does not buy features or priority.
+
 ## License
 
 GPL-3.0-or-later, see `LICENSE`.
