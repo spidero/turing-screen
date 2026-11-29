@@ -34,6 +34,7 @@ sudo systemctl enable --now turing-smart-screen-py
 | `port` | `auto` | serial port, or `auto` (detect by USB id) |
 | `theme` | `orangepi35` | directory in `themes/` or a path |
 | `brightness` | `10` | backlight 0-100 % |
+| `refresh` | `1` | seconds between screen updates (min 0.5, also `-r`); a widget never refreshes more often, its own `interval` can make it slower |
 | `language` | `pl` | month and weekday names (`pl`, `en`) |
 | `net_interface` | `auto` | interface for network widgets |
 | `disk_path` | `/` | mount point for disk widgets |

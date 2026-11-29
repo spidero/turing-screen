@@ -150,13 +150,15 @@ class Widget:
     def size(self):
         return self.box[2] - self.box[0], self.box[3] - self.box[1]
 
-    def maybe_update(self, values: dict, now: float):
+    def maybe_update(self, values: dict, now: float) -> bool:
+        """Refresh the value if the interval elapsed. True = the widget must be repainted."""
         if now - self._last_update >= self.interval - 0.05:
             self._last_update = now
-            self.update(values)
+            return self.update(values)
+        return False
 
-    def update(self, values: dict):
-        pass
+    def update(self, values: dict) -> bool:
+        return False
 
     def draw(self, canvas: Image.Image):
         """Draw onto a crop of the widget box (clipped to the box)."""
@@ -181,10 +183,13 @@ class TextWidget(Widget):
 
     def update(self, values):
         try:
-            self.state = self.theme.formatter.vformat(self.template, (), values)
+            text = self.theme.formatter.vformat(self.template, (), values)
         except (KeyError, ValueError, TypeError) as e:
             log.warning("text %r: %s", self.template, e)
-            self.state = "?"
+            text = "?"
+        changed = text != self.state
+        self.state = text
+        return changed
 
     def draw(self, canvas):
         if not self.state:
@@ -206,21 +211,22 @@ class BarWidget(Widget):
         self.color = parse_color(spec.get("color"))
         self.background = parse_color(spec["background"]) if "background" in spec else None
         self.outline = parse_color(spec["outline"]) if "outline" in spec else None
-        self.state = 0.0
+        self.state = 0
 
     def update(self, values):
         v = values.get(self.key)
-        if v is None:
-            self.state = 0.0
-        else:
-            self.state = max(0.0, min(1.0, (float(v) - self.min) / (self.max - self.min)))
+        frac = 0.0 if v is None else max(0.0, min(1.0, (float(v) - self.min) / (self.max - self.min)))
+        filled = round(frac * self.size[0])
+        changed = filled != self.state
+        self.state = filled
+        return changed
 
     def draw(self, canvas):
         w, h = canvas.size
         d = ImageDraw.Draw(canvas)
         if self.background:
             d.rectangle((0, 0, w - 1, h - 1), fill=self.background)
-        filled = round(self.state * w)
+        filled = self.state
         if filled > 0:
             d.rectangle((0, 0, filled - 1, h - 1), fill=self.color)
         if self.outline:
@@ -249,9 +255,37 @@ class GraphWidget(Widget):
         self.axis_outline = parse_color(axis.get("outline")) if axis.get("outline") else None
         self.grid = parse_color(axis["grid"]) if "grid" in axis else None
 
+        self.state = None  # (segments, label) in pixels
+
     def update(self, values):
         v = values.get(self.key)
         self.history.append(None if v is None else float(v))
+        state = self._geometry()
+        changed = state != self.state
+        self.state = state
+        return changed
+
+    def _geometry(self):
+        """Line segments rounded to pixels plus the axis label; equal geometry = identical image."""
+        w, h = self.size
+        lo, hi = self._scale()
+        n = len(self.history)
+        step = (w - 1) / max(n - 1, 1)
+        pad = self.line_width // 2
+        span = h - 1 - 2 * pad
+        segments, points = [], []
+        for i, v in enumerate(self.history):
+            if v is None:
+                if len(points) > 1:
+                    segments.append(tuple(points))
+                points = []
+                continue
+            frac = (min(max(v, lo), hi) - lo) / (hi - lo)
+            points.append((round(i * step), round(pad + span * (1 - frac))))
+        if len(points) > 1:
+            segments.append(tuple(points))
+        label = self.theme.formatter.format(self.axis_label, hi) if self.axis else ""
+        return tuple(segments), label
 
     def _scale(self):
         lo, hi = self.min, self.max
@@ -264,29 +298,13 @@ class GraphWidget(Widget):
     def draw(self, canvas):
         w, h = canvas.size
         d = ImageDraw.Draw(canvas)
-        lo, hi = self._scale()
+        segments, label = self.state or ((), "")
         if self.grid:
             for frac in (0.25, 0.5, 0.75):
                 yy = round((h - 1) * frac)
-                for xx in range(0, w, 4):
-                    d.point((xx, yy), fill=self.grid)
-        n = len(self.history)
-        step = (w - 1) / max(n - 1, 1)
-        pad = self.line_width // 2
-        points = []
-        segments = []
-        for i, v in enumerate(self.history):
-            if v is None:
-                if len(points) > 1:
-                    segments.append(points)
-                points = []
-                continue
-            frac = (min(max(v, lo), hi) - lo) / (hi - lo)
-            y = pad + (h - 1 - 2 * pad) * (1 - frac)
-            points.append((i * step, y))
-        if len(points) > 1:
-            segments.append(points)
+                d.point([(xx, yy) for xx in range(0, w, 4)], fill=self.grid)
         for seg in segments:
+            seg = list(seg)
             if self.fill:
                 d.polygon(seg + [(seg[-1][0], h - 1), (seg[0][0], h - 1)], fill=self.fill)
             d.line(seg, fill=self.color, width=self.line_width, joint="curve")
@@ -294,7 +312,6 @@ class GraphWidget(Widget):
             d.line((0, 0, 0, h - 1), fill=self.axis_color)
             d.line((0, h - 1, w - 1, h - 1), fill=self.axis_color)
             font = load_font("Roboto-Bold.ttf", self.axis_font_size, self.theme.dir)
-            label = self.theme.formatter.format(self.axis_label, hi)
             # Outline in the background color keeps the label readable over the line
             outline = self.axis_outline or canvas.getpixel((w - 1, 0))
             d.text((3, 1), label, font=font, fill=self.axis_color, anchor="lt",
@@ -376,29 +393,53 @@ class Theme:
 
 
 class Renderer:
-    """Keeps the last frame sent to the screen and yields only the changed regions."""
+    """Keeps a persistent frame, repaints only widgets whose state changed and yields
+    only the regions that differ from what is on the screen."""
 
     def __init__(self, theme: Theme):
         self.theme = theme
-        self.sent = None  # last frame on the screen
+        self.frame = None
+        self.sent = None      # None = screen content unknown, next changes() sends the full frame
+        self._dirty = []      # [(box, previous pixels)] from the last render()
+        # Widgets whose boxes overlap must be repainted together (repaint starts from the base)
+        ws = theme.widgets
+        self._overlaps = {
+            id(a): [b for b in ws if b is not a and a.box[0] < b.box[2] and b.box[0] < a.box[2]
+                    and a.box[1] < b.box[3] and b.box[1] < a.box[3]]
+            for a in ws
+        }
 
     def render(self, values: dict, now: Optional[float] = None) -> Image.Image:
         now = time.monotonic() if now is None else now
-        frame = self.theme.base.copy()
+        if self.frame is None:
+            self.frame = self.theme.base.copy()
+            for widget in self.theme.widgets:
+                widget.maybe_update(values, now)
+                Theme._paint(self.frame, widget)
+            self._dirty = []
+            return self.frame
+
+        changed = {id(w) for w in self.theme.widgets if w.maybe_update(values, now)}
+        for wid in list(changed):
+            changed.update(id(o) for o in self._overlaps[wid])
+        self._dirty = []
         for widget in self.theme.widgets:
-            widget.maybe_update(values, now)
-            Theme._paint(frame, widget)
-        return frame
+            if id(widget) in changed and widget.size[0] > 0 and widget.size[1] > 0:
+                previous = self.frame.crop(widget.box)
+                region = self.theme.base.crop(widget.box)
+                widget.draw(region)
+                self.frame.paste(region, widget.box[:2])
+                self._dirty.append((widget.box, previous))
+        return self.frame
 
     def changes(self, frame: Image.Image) -> Iterator:
         """Yield (x, y, image) regions that differ from what is on the screen."""
         if self.sent is None:
-            yield 0, 0, frame
-        else:
-            for widget in self.theme.widgets:
-                bx, by = widget.box[:2]
-                diff = ImageChops.difference(frame.crop(widget.box), self.sent.crop(widget.box)).getbbox()
-                if diff:
-                    x0, y0, x1, y1 = diff
-                    yield bx + x0, by + y0, frame.crop((bx + x0, by + y0, bx + x1, by + y1))
-        self.sent = frame
+            self.sent = True
+            yield 0, 0, frame.copy()
+            return
+        for box, previous in self._dirty:
+            diff = ImageChops.difference(frame.crop(box), previous).getbbox()
+            if diff:
+                x0, y0, x1, y1 = diff
+                yield box[0] + x0, box[1] + y0, frame.crop((box[0] + x0, box[1] + y0, box[0] + x1, box[1] + y1))

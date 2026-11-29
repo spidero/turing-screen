@@ -81,6 +81,19 @@ class ThemeTest(unittest.TestCase):
                 self.assertTrue(second)
                 self.assertTrue(all(img.width * img.height < 480 * 320 for _, _, img in second))
 
+    def test_unchanged_values_send_nothing(self):
+        theme = Theme("minimal")
+        renderer = Renderer(theme)
+        values = {"hostname": "h", "ip": "1.2.3.4", "now": dt.datetime(2026, 1, 1, 12, 0, 0), "uptime": 5,
+                  "cpu_percent": 20.0, "cpu_temp": 50.0, "mem_used": 1024 ** 3, "mem_percent": 40.0,
+                  "disk_percent": 70.0}
+        list(renderer.changes(renderer.render(values, now=0)))
+        self.assertEqual(list(renderer.changes(renderer.render(values, now=100))), [])
+        values["now"] = dt.datetime(2026, 1, 1, 12, 0, 1)
+        regions = list(renderer.changes(renderer.render(values, now=101)))
+        self.assertEqual(len(regions), 1)  # only the clock digit area
+        self.assertLess(regions[0][2].width, 100)
+
 
 if __name__ == "__main__":
     unittest.main()

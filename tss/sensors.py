@@ -38,6 +38,7 @@ class Sensors:
         self._ip = None
         self._ip_checked = 0.0
         self._net_prev = None
+        self._cache = {}  # name -> (time, value) for slow, slowly changing readings
         psutil.cpu_percent(None)  # first call only primes the counter
 
     def _temperatures(self) -> dict:
@@ -62,6 +63,21 @@ class Sensors:
                 return value
         return next(iter(temps.values()), None)
 
+    def _cached(self, name: str, ttl: float, func):
+        now = time.monotonic()
+        hit = self._cache.get(name)
+        if hit is None or now - hit[0] >= ttl:
+            hit = (now, func())
+            self._cache[name] = hit
+        return hit[1]
+
+    def _disk(self) -> dict:
+        try:
+            du = psutil.disk_usage(self.disk_path)
+            return dict(disk_total=du.total, disk_used=du.used, disk_free=du.free, disk_percent=du.percent)
+        except OSError:
+            return dict(disk_total=None, disk_used=None, disk_free=None, disk_percent=None)
+
     def read(self) -> dict:
         now = time.monotonic()
         v = {
@@ -83,7 +99,8 @@ class Sensors:
         v["cpu_freq"] = freq.current if freq else None  # MHz
         v["cpu_ghz"] = freq.current / 1000 if freq else None
         v["load1"], v["load5"], v["load15"] = psutil.getloadavg()
-        temps = self._temperatures()
+        # sensors_temperatures() reads every hwmon/thermal file: refresh every 2 s only
+        temps = self._cached("temps", 2.0, self._temperatures)
         v["cpu_temp"] = self._cpu_temp(temps)
         v["gpu_temp"] = temps.get("gpu_thermal")
 
@@ -94,12 +111,8 @@ class Sensors:
         v["mem_free"] = mem.available
         v["mem_percent"] = 100.0 * (mem.total - mem.available) / mem.total
 
-        # Disk
-        try:
-            du = psutil.disk_usage(self.disk_path)
-            v.update(disk_total=du.total, disk_used=du.used, disk_free=du.free, disk_percent=du.percent)
-        except OSError:
-            v.update(disk_total=None, disk_used=None, disk_free=None, disk_percent=None)
+        # Disk usage changes slowly
+        v.update(self._cached("disk", 10.0, self._disk))
 
         # Network: rate since the previous read
         v.update(net_down=None, net_up=None, net_rx=None, net_tx=None)

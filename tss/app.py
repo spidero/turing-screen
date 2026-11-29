@@ -20,6 +20,7 @@ DEFAULT_CONFIG = {
     "port": "auto",
     "theme": "orangepi35",
     "brightness": 10,
+    "refresh": 1.0,            # seconds between screen updates (widgets refresh at most this often)
     "language": "pl",
     "net_interface": "auto",
     "disk_path": "/",
@@ -42,6 +43,7 @@ def parse_args(argv=None):
     p.add_argument("-c", "--config", type=Path, default=ROOT / "config.yaml", help="config file")
     p.add_argument("-t", "--theme", help="theme name (directory in themes/) or path")
     p.add_argument("-b", "--brightness", type=int, help="backlight 0-100%%")
+    p.add_argument("-r", "--refresh", type=float, help="seconds between screen updates")
     p.add_argument("-p", "--port", help="serial port or 'auto'")
     p.add_argument("--list-themes", action="store_true", help="list available themes and exit")
     p.add_argument("--simulate", type=Path, metavar="PNG",
@@ -57,15 +59,16 @@ def wait_next_tick(period: float = 1.0):
     time.sleep(period - (time.time() % period) + 0.01)
 
 
-def simulate(theme: Theme, sensors: Sensors, out: Path, seconds: int):
+def simulate(theme: Theme, sensors: Sensors, out: Path, seconds: int, period: float = 1.0):
     renderer = Renderer(theme)
     frame = None
-    for i in range(max(1, seconds)):
+    ticks = max(1, round(seconds / period))
+    for i in range(ticks):
         frame = renderer.render(sensors.read())
         sent = sum(img.width * img.height for _, _, img in renderer.changes(frame))
         log.debug("tick %d: %d pixels changed", i, sent)
-        if i < seconds - 1:
-            wait_next_tick()
+        if i < ticks - 1:
+            wait_next_tick(period)
     frame.save(out)
     log.info("Saved %s (%dx%d)", out, *frame.size)
 
@@ -84,6 +87,7 @@ def run(config: dict, theme: Theme, sensors: Sensors):
         raise SystemExit(f"theme size {theme.size} does not match screen {lcd.width}x{lcd.height}")
 
     renderer = Renderer(theme)
+    period = config["refresh"]
 
     running = True
 
@@ -95,7 +99,7 @@ def run(config: dict, theme: Theme, sensors: Sensors):
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
 
-    log.info("Running theme %s, brightness %d%%", theme.name, config["brightness"])
+    log.info("Running theme %s, brightness %d%%, refresh every %gs", theme.name, config["brightness"], period)
     try:
         while running:
             t0 = time.monotonic()
@@ -116,7 +120,7 @@ def run(config: dict, theme: Theme, sensors: Sensors):
                 renderer.sent = None
                 continue
             log.debug("frame: %d px sent in %.0f ms", pixels, (time.monotonic() - t0) * 1000)
-            wait_next_tick()
+            wait_next_tick(period)
         log.info("Stopping")
     finally:
         try:
@@ -130,9 +134,11 @@ def run(config: dict, theme: Theme, sensors: Sensors):
 def main(argv=None):
     args = parse_args(argv)
     config = load_config(args.config)
-    for key in ("theme", "brightness", "port"):
+    for key in ("theme", "brightness", "port", "refresh"):
         if getattr(args, key) is not None:
             config[key] = getattr(args, key)
+
+    config["refresh"] = max(0.5, float(config["refresh"]))  # below ~0.5 s graph updates outrun the serial link
 
     level = logging.DEBUG if args.verbose else getattr(logging, str(config["log_level"]).upper(), logging.INFO)
     logging.basicConfig(level=level, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
@@ -145,7 +151,7 @@ def main(argv=None):
     theme = Theme(config["theme"], config["language"])
     sensors = Sensors(config["net_interface"], config["disk_path"], config["temp_sensor"])
     if args.simulate:
-        simulate(theme, sensors, args.simulate, args.seconds)
+        simulate(theme, sensors, args.simulate, args.seconds, config["refresh"])
     else:
         run(config, theme, sensors)
     return 0

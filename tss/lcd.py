@@ -59,10 +59,21 @@ def pack_command(cmd: int, x: int = 0, y: int = 0, ex: int = 0, ey: int = 0) -> 
 
 # Lookup tables for RGB888 -> RGB565 conversion done in C by Pillow (no numpy needed).
 # value = (r5 << 11) | (g6 << 5) | b5, sent little-endian: low byte first.
-_HI_R = [v & 0xF8 for v in range(256)]                 # r5 << 3
-_HI_G = [v >> 5 for v in range(256)]                   # g6 >> 3
-_LO_G = [((v >> 2) & 0x07) << 5 for v in range(256)]   # (g6 & 7) << 5
-_LO_B = [v >> 3 for v in range(256)]                   # b5
+class _Lut(Image.ImagePointHandler):
+    """Prepared lookup table: Image.point() with a plain list re-rounds all 256 entries
+    in Python on every call, this handler passes the table straight to the C core."""
+
+    def __init__(self, table):
+        self.table = list(table)
+
+    def point(self, im):
+        return im._new(im.im.point(self.table, None))
+
+
+_HI_R = _Lut(v & 0xF8 for v in range(256))                 # r5 << 3
+_HI_G = _Lut(v >> 5 for v in range(256))                   # g6 >> 3
+_LO_G = _Lut(((v >> 2) & 0x07) << 5 for v in range(256))   # (g6 & 7) << 5
+_LO_B = _Lut(v >> 3 for v in range(256))                   # b5
 
 
 def image_to_rgb565le(image: Image.Image) -> bytes:
