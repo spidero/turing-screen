@@ -74,6 +74,7 @@ prebuilt image there.
 | `net_interface` | `auto` | interface for network widgets |
 | `disk_path` | `/` | mount point for disk widgets (also `--disk-path`) |
 | `temp_sensor` | `auto` | psutil sensor name, e.g. `cpu_thermal` |
+| `io_device` | `auto` | block device for disk I/O widgets, e.g. `mmcblk0p1`; `auto` = the one holding `disk_path` |
 | `reset_on_start` | `false` | hardware reset at start (+5 s) |
 | `on_exit` | `off` | `off` turns the screen off when stopped, `keep` leaves the last frame |
 
@@ -125,6 +126,8 @@ baseline, which keeps values in line with labels painted in a background image.
 | `mem_total`, `mem_used`, `mem_free`, `mem_percent` | bytes / % (free = available) |
 | `disk_total`, `disk_used`, `disk_free`, `disk_percent` | bytes / % |
 | `net_down`, `net_up` (bytes/s), `net_rx`, `net_tx` (bytes since boot) | numbers |
+| `io_read`, `io_write` (bytes/s), `io_read_total`, `io_write_total`, `io_busy` (% of time the disk was busy, like `iostat %util`), `io_device` | disk I/O |
+| `cpu_iowait` | % of CPU time waiting for I/O |
 
 ### Format specs
 

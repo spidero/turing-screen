@@ -116,6 +116,20 @@ def parse_color(value, default=(255, 255, 255)):
     return tuple(int(p) for p in value)
 
 
+def parse_thresholds(spec) -> list:
+    """[[limit, color], ...] -> sorted [(limit, rgb)]; the last limit <= value wins."""
+    return sorted((float(limit), parse_color(color)) for limit, color in (spec or []))
+
+
+def threshold_color(base, thresholds, value):
+    color = base
+    if value is not None and thresholds:
+        for limit, c in thresholds:
+            if float(value) >= limit:
+                color = c
+    return color
+
+
 _font_cache = {}
 
 
@@ -179,6 +193,10 @@ class TextWidget(Widget):
         # Optional outline (stroke) keeps text readable when drawn over a graph
         self.outline = parse_color(spec["outline"]) if "outline" in spec else None
         self.outline_width = int(spec.get("outline_width", 2)) if self.outline else 0
+        # Optional colour by value: color_by: cpu_temp, thresholds: [[70, "#f85149"]]
+        self.color_by = spec.get("color_by")
+        self.thresholds = parse_thresholds(spec.get("thresholds"))
+        self.cur_color = self.color
         self.align = spec.get("align", "left")
         self.valign = spec.get("valign", "top")
         # Optional absolute screen y of the text baseline: aligns values with labels in a background image
@@ -192,8 +210,9 @@ class TextWidget(Widget):
         except (KeyError, ValueError, TypeError) as e:
             log.warning("text %r: %s", self.template, e)
             text = "?"
-        changed = text != self.state
-        self.state = text
+        color = threshold_color(self.color, self.thresholds, values.get(self.color_by)) if self.color_by else self.color
+        changed = (text, color) != (self.state, self.cur_color)
+        self.state, self.cur_color = text, color
         return changed
 
     def draw(self, canvas):
@@ -207,7 +226,7 @@ class TextWidget(Widget):
             y = {"top": 0, "middle": h // 2, "bottom": h}[self.valign]
             v = {"top": "t", "middle": "m", "bottom": "b"}[self.valign]
         anchor = {"left": "l", "center": "m", "right": "r"}[self.align] + v
-        ImageDraw.Draw(canvas).text((x, y), self.state, font=self.font(), fill=self.color, anchor=anchor,
+        ImageDraw.Draw(canvas).text((x, y), self.state, font=self.font(), fill=self.cur_color, anchor=anchor,
                                     stroke_width=self.outline_width, stroke_fill=self.outline)
 
 
@@ -220,14 +239,17 @@ class BarWidget(Widget):
         self.color = parse_color(spec.get("color"))
         self.background = parse_color(spec["background"]) if "background" in spec else None
         self.outline = parse_color(spec["outline"]) if "outline" in spec else None
+        self.thresholds = parse_thresholds(spec.get("thresholds"))
+        self.cur_color = self.color
         self.state = 0
 
     def update(self, values):
         v = values.get(self.key)
         frac = 0.0 if v is None else max(0.0, min(1.0, (float(v) - self.min) / (self.max - self.min)))
         filled = round(frac * self.size[0])
-        changed = filled != self.state
-        self.state = filled
+        color = threshold_color(self.color, self.thresholds, v)
+        changed = (filled, color) != (self.state, self.cur_color)
+        self.state, self.cur_color = filled, color
         return changed
 
     def draw(self, canvas):
@@ -237,91 +259,105 @@ class BarWidget(Widget):
             d.rectangle((0, 0, w - 1, h - 1), fill=self.background)
         filled = self.state
         if filled > 0:
-            d.rectangle((0, 0, filled - 1, h - 1), fill=self.color)
+            d.rectangle((0, 0, filled - 1, h - 1), fill=self.cur_color)
         if self.outline:
             d.rectangle((0, 0, w - 1, h - 1), outline=self.outline)
 
 
 class GraphWidget(Widget):
-    """Scrolling line graph, newest value on the right."""
+    """Scrolling line graph, newest value on the right.
+
+    One series:   value: cpu_percent, color: "#fa5a3c"
+    Several:      series: [{value: net_down, color: "#4fb3ff"}, {value: net_up, color: "#c39bff"}]
+    All series share one scale (autoscale uses the highest value of any series).
+    """
 
     def __init__(self, spec, theme):
         super().__init__(spec, theme)
-        self.key = spec["value"]
+        series = spec.get("series") or [{"value": spec["value"], "color": spec.get("color"),
+                                         "fill": spec.get("fill")}]
+        n = int(spec.get("history", 60))
+        self.series = [{
+            "key": item["value"],
+            "color": parse_color(item.get("color")),
+            "fill": parse_color(item["fill"]) if item.get("fill") else None,
+            "history": deque([None] * n, maxlen=n),
+        } for item in series]
         self.min = float(spec.get("min", 0))
         self.max = float(spec.get("max", 100))
         self.autoscale = bool(spec.get("autoscale", False))
-        self.color = parse_color(spec.get("color"))
         self.line_width = int(spec.get("line_width", 2))
-        self.fill = parse_color(spec["fill"]) if "fill" in spec else None
-        self.history = deque([None] * int(spec.get("history", 60)), maxlen=int(spec.get("history", 60)))
         axis = spec.get("axis", {}) or {}
         self.axis = bool(axis) if not isinstance(axis, bool) else axis
         axis = axis if isinstance(axis, dict) else {}
-        self.axis_color = parse_color(axis.get("color", "#5a7887"))
+        self.axis_color = parse_color(axis.get("color", "#7f9aab"))
         self.axis_font_size = int(axis.get("font_size", 9))
         self.axis_label = axis.get("label", "{:.0f}")
         self.axis_outline = parse_color(axis.get("outline")) if axis.get("outline") else None
         self.grid = parse_color(axis["grid"]) if "grid" in axis else None
-
-        self.state = None  # (segments, label) in pixels
+        self.state = None  # (segments per series, label) in pixels
 
     def update(self, values):
-        v = values.get(self.key)
-        self.history.append(None if v is None else float(v))
+        for item in self.series:
+            v = values.get(item["key"])
+            item["history"].append(None if v is None else float(v))
         state = self._geometry()
         changed = state != self.state
         self.state = state
         return changed
 
-    def _geometry(self):
-        """Line segments rounded to pixels plus the axis label; equal geometry = identical image."""
-        w, h = self.size
-        lo, hi = self._scale()
-        n = len(self.history)
-        step = (w - 1) / max(n - 1, 1)
-        pad = self.line_width // 2
-        span = h - 1 - 2 * pad
-        segments, points = [], []
-        for i, v in enumerate(self.history):
-            if v is None:
-                if len(points) > 1:
-                    segments.append(tuple(points))
-                points = []
-                continue
-            frac = (min(max(v, lo), hi) - lo) / (hi - lo)
-            points.append((round(i * step), round(pad + span * (1 - frac))))
-        if len(points) > 1:
-            segments.append(tuple(points))
-        label = self.theme.formatter.format(self.axis_label, hi) if self.axis else ""
-        return tuple(segments), label
-
     def _scale(self):
         lo, hi = self.min, self.max
         if self.autoscale:
-            data = [v for v in self.history if v is not None]
+            data = [v for item in self.series for v in item["history"] if v is not None]
             peak = max(data) if data else 0.0
             hi = max(peak * 1.15, self.max)
         return lo, hi if hi > lo else lo + 1
 
+    def _geometry(self):
+        """Line segments rounded to pixels plus the axis label; equal geometry = identical image."""
+        w, h = self.size
+        lo, hi = self._scale()
+        pad = self.line_width // 2
+        span = h - 1 - 2 * pad
+        lines = []
+        for item in self.series:
+            history = item["history"]
+            step = (w - 1) / max(len(history) - 1, 1)
+            segments, points = [], []
+            for i, v in enumerate(history):
+                if v is None:
+                    if len(points) > 1:
+                        segments.append(tuple(points))
+                    points = []
+                    continue
+                frac = (min(max(v, lo), hi) - lo) / (hi - lo)
+                points.append((round(i * step), round(pad + span * (1 - frac))))
+            if len(points) > 1:
+                segments.append(tuple(points))
+            lines.append(tuple(segments))
+        label = self.theme.formatter.format(self.axis_label, hi) if self.axis else ""
+        return tuple(lines), label
+
     def draw(self, canvas):
         w, h = canvas.size
         d = ImageDraw.Draw(canvas)
-        segments, label = self.state or ((), "")
+        lines, label = self.state or ((), "")
         if self.grid:
             for frac in (0.25, 0.5, 0.75):
                 yy = round((h - 1) * frac)
                 d.point([(xx, yy) for xx in range(0, w, 4)], fill=self.grid)
-        for seg in segments:
-            seg = list(seg)
-            if self.fill:
-                d.polygon(seg + [(seg[-1][0], h - 1), (seg[0][0], h - 1)], fill=self.fill)
-            d.line(seg, fill=self.color, width=self.line_width, joint="curve")
+        for item, segments in zip(self.series, lines):
+            for seg in segments:
+                seg = list(seg)
+                if item["fill"]:
+                    d.polygon(seg + [(seg[-1][0], h - 1), (seg[0][0], h - 1)], fill=item["fill"])
+                d.line(seg, fill=item["color"], width=self.line_width, joint="curve")
         if self.axis:
             d.line((0, 0, 0, h - 1), fill=self.axis_color)
             d.line((0, h - 1, w - 1, h - 1), fill=self.axis_color)
             font = load_font("Roboto-Bold.ttf", self.axis_font_size, self.theme.dir)
-            # Outline in the background color keeps the label readable over the line
+            # Outline in the background color keeps the label readable over the lines
             outline = self.axis_outline or canvas.getpixel((w - 1, 0))
             d.text((3, 1), label, font=font, fill=self.axis_color, anchor="lt",
                    stroke_width=2, stroke_fill=outline)

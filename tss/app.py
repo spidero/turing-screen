@@ -26,6 +26,7 @@ DEFAULT_CONFIG = {
     "net_interface": "auto",
     "disk_path": "/",
     "temp_sensor": "auto",
+    "io_device": "auto",       # block device for I/O widgets (e.g. mmcblk0p1); auto = the one holding disk_path
     "reset_on_start": False,
     "on_exit": "off",          # off = turn the screen off, keep = leave the last frame
     "log_level": "info",
@@ -157,7 +158,7 @@ def main(argv=None):
         return 0
 
     theme = Theme(config["theme"], config["language"])
-    sensors = Sensors(config["net_interface"], config["disk_path"], config["temp_sensor"])
+    sensors = Sensors(config["net_interface"], config["disk_path"], config["temp_sensor"], config["io_device"])
     if args.simulate:
         simulate(theme, sensors, args.simulate, args.seconds, config["refresh"])
     else:

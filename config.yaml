@@ -7,6 +7,7 @@ language: pl          # date names: pl or en
 net_interface: wlan0  # interface for network widgets, or "auto"
 disk_path: /          # mount point for disk widgets
 temp_sensor: auto     # psutil sensor name (e.g. cpu_thermal) or "auto"
+io_device: auto       # block device for disk I/O widgets (e.g. mmcblk0p1) or "auto" (the one holding disk_path)
 reset_on_start: false # hardware reset at start (slower by ~5 s, use if the screen shows garbage)
 on_exit: "off"        # "off" = turn the screen off when stopped, "keep" = leave the last frame
 log_level: info
