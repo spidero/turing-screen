@@ -1,6 +1,8 @@
-# OrangePi35 - ported from the turing-smart-screen-python theme of the same name.
+# SBC Dashboard - status panel for single-board computers (Orange Pi, Raspberry Pi, ...):
+# CPU and network graphs, load average, memory and disk. Originally ported from a custom theme for
+# turing-smart-screen-python.
 # Static frames and labels are part of background.png; widgets below draw only the data.
-name: OrangePi35
+name: SBC Dashboard
 orientation: landscape
 size: [480, 320]
 background: background.png

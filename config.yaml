@@ -1,6 +1,6 @@
 # turing-screen configuration
 port: auto            # serial port of the screen, or "auto" (USB 1a86:5722)
-theme: orangepi35     # directory name in themes/ (see: python -m tss --list-themes) or a path
+theme: sbc-dashboard  # directory name in themes/ (see: python -m tss --list-themes) or a path
 brightness: 2         # backlight 0-100 %
 refresh: 10           # seconds between screen updates (min 0.5); widgets in a theme may refresh less often (interval)
 language: pl          # date names: pl or en

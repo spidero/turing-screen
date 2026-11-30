@@ -19,7 +19,7 @@ log = logging.getLogger("tss")
 
 DEFAULT_CONFIG = {
     "port": "auto",
-    "theme": "orangepi35",
+    "theme": "sbc-dashboard",
     "brightness": 10,
     "refresh": 1.0,            # seconds between screen updates (widgets refresh at most this often)
     "language": "pl",
