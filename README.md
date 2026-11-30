@@ -36,6 +36,26 @@ sudo install -m 644 systemd/turing-screen.service /etc/systemd/system/
 sudo systemctl enable --now turing-screen
 ```
 
+## Docker
+
+A minimal image (about 20 MB: Alpine, Python without pip/tests/SSL, Pillow with PNG and FreeType only,
+built `FROM scratch`):
+
+```sh
+docker compose up -d --build     # build on the target machine (arm64 or amd64)
+docker compose logs -f
+```
+
+`compose.yaml` runs the container as `nobody` with a read-only file system and no capabilities, on the host
+network (interface rates, IP and host name), with the screen mapped to `/dev/ttyACM0`, the host root mounted
+read-only at `/host` for disk widgets and `/etc/localtime` for the clock. `config.yaml` and `themes/` are
+mounted from the project directory. Variables: `TSS_DEVICE` (host device, a `/dev/serial/by-id/...` path
+survives renumbering) and `TSS_DIALOUT_GID` (group owning the device, default 20).
+Do not run the container and the systemd service at the same time - both open the same serial port.
+
+Measured on Orange Pi Zero3 (refresh 10 s): 22 MB RSS, under 1 % of one core; building there takes about
+10 minutes (Pillow is compiled from source).
+
 ## Configuration (`config.yaml`)
 
 | Key | Default | Meaning |
@@ -46,7 +66,7 @@ sudo systemctl enable --now turing-screen
 | `refresh` | `1` | seconds between screen updates (min 0.5, also `-r`); a widget never refreshes more often, its own `interval` can make it slower |
 | `language` | `pl` | month and weekday names (`pl`, `en`) |
 | `net_interface` | `auto` | interface for network widgets |
-| `disk_path` | `/` | mount point for disk widgets |
+| `disk_path` | `/` | mount point for disk widgets (also `--disk-path`) |
 | `temp_sensor` | `auto` | psutil sensor name, e.g. `cpu_thermal` |
 | `reset_on_start` | `false` | hardware reset at start (+5 s) |
 | `on_exit` | `off` | `off` turns the screen off when stopped, `keep` leaves the last frame |
