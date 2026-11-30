@@ -1,10 +1,12 @@
-# docker compose up -d --build
+# docker compose pull && docker compose up -d      (prebuilt multi-arch image from ghcr.io)
+# docker compose up -d --build                        (build locally instead)
+# TSS_TAG selects the image tag: latest (main, default), dev, or a version like 0.2.0.
 # The screen must be reachable as /dev/ttyACM0 inside the container; TSS_DEVICE selects the host device
 # (a /dev/serial/by-id/... path survives renumbering). TSS_DIALOUT_GID = group owning the device on the host.
 services:
   turing-screen:
     build: .
-    image: turing-screen:latest
+    image: ghcr.io/spidero/turing-screen:${TSS_TAG:-latest}
     container_name: turing-screen
     restart: unless-stopped
     network_mode: host            # host interfaces (wlan0 rates, IP) and host name
