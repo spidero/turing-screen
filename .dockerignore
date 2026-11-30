@@ -8,3 +8,4 @@ systemd
 *.md
 **/__pycache__
 preview*.png
+.env

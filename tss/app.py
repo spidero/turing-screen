@@ -4,6 +4,7 @@ import argparse
 import logging
 import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -18,7 +19,7 @@ log = logging.getLogger("tss")
 
 DEFAULT_CONFIG = {
     "port": "auto",
-    "theme": "orangepi35",
+    "theme": "sbc-dashboard",
     "brightness": 10,
     "refresh": 1.0,            # seconds between screen updates (widgets refresh at most this often)
     "language": "pl",
@@ -55,9 +56,14 @@ def parse_args(argv=None):
     return p.parse_args(argv)
 
 
-def wait_next_tick(period: float = 1.0):
-    # Align ticks to wall-clock seconds so the clock widget changes exactly on time
-    time.sleep(period - (time.time() % period) + 0.01)
+def wait_next_tick(period: float = 1.0, stop: threading.Event = None) -> bool:
+    """Sleep until the next tick, aligned to wall-clock seconds so the clock changes on time.
+    Returns True if `stop` was set meanwhile (the wait ends at once, not at the next tick)."""
+    delay = period - (time.time() % period) + 0.01
+    if stop is None:
+        time.sleep(delay)
+        return False
+    return stop.wait(delay)
 
 
 def simulate(theme: Theme, sensors: Sensors, out: Path, seconds: int, period: float = 1.0):
@@ -90,19 +96,19 @@ def run(config: dict, theme: Theme, sensors: Sensors):
     renderer = Renderer(theme)
     period = config["refresh"]
 
-    running = True
+    stopping = threading.Event()
 
     def stop(signum, _frame):
-        # Only set a flag: raising here could cut a bitmap transfer in half
-        nonlocal running
-        running = False
+        # Only set a flag: raising here could cut a bitmap transfer in half.
+        # The event also wakes the main loop at once (refresh can be 10 s or more).
+        stopping.set()
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
 
     log.info("Running theme %s, brightness %d%%, refresh every %gs", theme.name, config["brightness"], period)
     try:
-        while running:
+        while not stopping.is_set():
             t0 = time.monotonic()
             frame = renderer.render(sensors.read())
             pixels = 0
@@ -121,11 +127,12 @@ def run(config: dict, theme: Theme, sensors: Sensors):
                 renderer.sent = None
                 continue
             log.debug("frame: %d px sent in %.0f ms", pixels, (time.monotonic() - t0) * 1000)
-            wait_next_tick(period)
+            wait_next_tick(period, stopping)
         log.info("Stopping")
     finally:
         try:
             if config["on_exit"] == "off" and lcd.serial is not None:
+                lcd.serial.write_timeout = 2  # never block the shutdown for long
                 lcd.screen_off()
         except OSError:
             pass

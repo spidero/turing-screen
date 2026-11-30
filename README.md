@@ -8,9 +8,9 @@ Dependencies: `pyserial`, `Pillow`, `psutil`, `PyYAML` (no numpy).
 
 ## Themes
 
-| `orangepi35` | `minimal` |
+| `sbc-dashboard` | `minimal` |
 |---|---|
-| ![orangepi35 theme](docs/screenshots/orangepi35.png) | ![minimal theme](docs/screenshots/minimal.png) |
+| ![sbc-dashboard theme](docs/screenshots/sbc-dashboard.png) | ![minimal theme](docs/screenshots/minimal.png) |
 | CPU and network graphs, load average, memory and disk | large clock, bars for CPU, temperature, RAM, disk and load |
 
 Screenshots are rendered with sample data: `.venv/bin/python tools/screenshots.py`.
@@ -61,7 +61,7 @@ Measured on Orange Pi Zero3 (refresh 10 s): 22 MB RSS, under 1 % of one core; bu
 | Key | Default | Meaning |
 |---|---|---|
 | `port` | `auto` | serial port, or `auto` (detect by USB id) |
-| `theme` | `orangepi35` | directory in `themes/` or a path |
+| `theme` | `sbc-dashboard` | directory in `themes/` or a path |
 | `brightness` | `10` | backlight 0-100 % |
 | `refresh` | `1` | seconds between screen updates (min 0.5, also `-r`); a widget never refreshes more often, its own `interval` can make it slower |
 | `language` | `pl` | month and weekday names (`pl`, `en`) |

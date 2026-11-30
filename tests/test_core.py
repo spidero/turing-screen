@@ -95,5 +95,17 @@ class ThemeTest(unittest.TestCase):
         self.assertLess(regions[0][2].width, 100)
 
 
+class StopTest(unittest.TestCase):
+    def test_stop_event_interrupts_long_tick(self):
+        import threading
+        import time
+        from tss.app import wait_next_tick
+        stop = threading.Event()
+        threading.Timer(0.2, stop.set).start()
+        t0 = time.monotonic()
+        self.assertTrue(wait_next_tick(30, stop))
+        self.assertLess(time.monotonic() - t0, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
