@@ -1,6 +1,7 @@
 # Minimal image for turing-screen.
 # - Pillow is built from source with only PNG (zlib) and FreeType support.
-# - Python is copied from the official image without pip, tests, SSL, curses, sqlite, tkinter ...
+# - Python is copied from the official image without pip, tests, SSL, curses, sqlite, tkinter ...,
+#   with precompiled bytecode (.pyc) for a fast start.
 # - The final image is built FROM scratch: musl, busybox, the shared libraries the copied binaries
 #   need and nothing else (no apk, no OpenSSL). Unused stdlib modules were checked by running the
 #   program and listing sys.modules (see Dockerfile history in git).
@@ -46,6 +47,7 @@ RUN apk add --no-cache scanelf \
       ! -name 'ascii.py' ! -name 'latin_1.py' ! -name 'idna.py' ! -name 'punycode.py' \
       ! -name 'raw_unicode_escape.py' ! -name 'unicode_escape.py' -delete \
  && find /usr/local -depth -name '__pycache__' -exec rm -rf {} + \
+ && python3 -m compileall -q -j 0 $L >/dev/null \
  && find /usr/local -name '*.so*' -exec strip --strip-unneeded {} + 2>/dev/null; \
     scanelf --needed --nobanner --format '%n#p' --recursive /usr/local \
       | tr ',' '\n' | sort -u \
@@ -71,6 +73,9 @@ COPY tss/ tss/
 COPY fonts/ fonts/
 COPY themes/ themes/
 COPY config.yaml .
+# Precompiled bytecode: the file system is read-only at run time, so without it every start
+# compiles all imported modules again (over a minute on a busy Orange Pi Zero3)
+RUN python3 -m compileall -q /app/tss
 ENV PATH=/usr/local/bin:/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 LANG=C.UTF-8
 USER 65534:65534
 ENTRYPOINT ["python3", "-m", "tss"]

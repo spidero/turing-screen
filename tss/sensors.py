@@ -30,7 +30,8 @@ def default_interface() -> Optional[str]:
 
 
 class Sensors:
-    def __init__(self, net_interface: str = "auto", disk_path: str = "/", temp_sensor: str = "auto"):
+    def __init__(self, net_interface: str = "auto", disk_path: str = "/", temp_sensor: str = "auto",
+                 io_device: str = "auto"):
         self.net_interface = default_interface() if net_interface == "auto" else net_interface
         self.disk_path = disk_path
         self.temp_sensor = temp_sensor
@@ -39,6 +40,9 @@ class Sensors:
         self._ip_checked = 0.0
         self._net_prev = None
         self._cache = {}  # name -> (time, value) for slow, slowly changing readings
+        self.io_device = self._device_of(disk_path) if io_device == "auto" else io_device
+        self._io_prev = None
+        self._cpu_prev = None
         psutil.cpu_percent(None)  # first call only primes the counter
 
     def _temperatures(self) -> dict:
@@ -62,6 +66,56 @@ class Sensors:
             if "cpu" in key:
                 return value
         return next(iter(temps.values()), None)
+
+    @staticmethod
+    def _device_of(path: str) -> Optional[str]:
+        """Block device (e.g. mmcblk0p1) holding the mount point `path`; None = all disks."""
+        try:
+            for part in psutil.disk_partitions(all=False):
+                if part.mountpoint == path and part.device.startswith("/dev/"):
+                    return part.device.rsplit("/", 1)[-1]
+        except OSError:
+            pass
+        return None
+
+    def _io(self, now: float) -> dict:
+        """Disk read/write rates and busy share (like iostat %util) since the previous read."""
+        out = dict(io_device=self.io_device or "all", io_read=None, io_write=None, io_busy=None,
+                   io_read_total=None, io_write_total=None)
+        try:
+            if self.io_device:
+                c = psutil.disk_io_counters(perdisk=True).get(self.io_device)
+            else:
+                c = psutil.disk_io_counters(perdisk=False)
+        except (OSError, RuntimeError):
+            c = None
+        if c is None:
+            return out
+        busy = getattr(c, "busy_time", None)  # ms, Linux only
+        out.update(io_read_total=c.read_bytes, io_write_total=c.write_bytes)
+        if self._io_prev:
+            t0, r0, w0, b0 = self._io_prev
+            dt = max(now - t0, 1e-3)
+            out["io_read"] = max(0.0, (c.read_bytes - r0) / dt)
+            out["io_write"] = max(0.0, (c.write_bytes - w0) / dt)
+            if busy is not None and b0 is not None:
+                out["io_busy"] = min(100.0, max(0.0, (busy - b0) / (dt * 1000) * 100))
+        else:
+            out.update(io_read=0.0, io_write=0.0, io_busy=0.0 if busy is not None else None)
+        self._io_prev = (now, c.read_bytes, c.write_bytes, busy)
+        return out
+
+    def _iowait(self) -> Optional[float]:
+        """Share of CPU time spent waiting for I/O since the previous read (Linux)."""
+        t = psutil.cpu_times()
+        wait = getattr(t, "iowait", None)
+        if wait is None:
+            return None
+        total = sum(t)
+        prev, self._cpu_prev = self._cpu_prev, (wait, total)
+        if not prev or total <= prev[1]:
+            return 0.0
+        return 100.0 * (wait - prev[0]) / (total - prev[1])
 
     def _cached(self, name: str, ttl: float, func):
         now = time.monotonic()
@@ -130,4 +184,7 @@ class Sensors:
                 else:
                     v["net_down"] = v["net_up"] = 0.0
                 self._net_prev = (now, counters.bytes_recv, counters.bytes_sent)
+        # Disk I/O (the usual bottleneck of SD-card boards)
+        v.update(self._io(now))
+        v["cpu_iowait"] = self._iowait()
         return v

@@ -42,9 +42,14 @@ A minimal image (about 20 MB: Alpine, Python without pip/tests/SSL, Pillow with 
 built `FROM scratch`):
 
 ```sh
-docker compose up -d --build     # build on the target machine (arm64 or amd64)
+docker compose pull && docker compose up -d   # prebuilt image: ghcr.io/spidero/turing-screen (amd64, arm64)
+docker compose up -d --build                  # or build locally
 docker compose logs -f
 ```
+
+GitHub Actions builds the image natively on amd64 and arm64 runners and publishes it as one multi-arch
+image: `latest` from `main`, `dev` from `dev`, `X.Y.Z` from version tags, `sha-<commit>` for every push.
+Set `TSS_TAG=dev` in `.env` next to `compose.yaml` to follow the development branch.
 
 `compose.yaml` runs the container as `nobody` with a read-only file system and no capabilities, on the host
 network (interface rates, IP and host name), with the screen mapped to `/dev/ttyACM0`, the host root mounted
@@ -53,8 +58,9 @@ mounted from the project directory. Variables: `TSS_DEVICE` (host device, a `/de
 survives renumbering) and `TSS_DIALOUT_GID` (group owning the device, default 20).
 Do not run the container and the systemd service at the same time - both open the same serial port.
 
-Measured on Orange Pi Zero3 (refresh 10 s): 22 MB RSS, under 1 % of one core; building there takes about
-10 minutes (Pillow is compiled from source).
+Measured on Orange Pi Zero3 (refresh 10 s): 22 MB RSS, under 1 % of one core. Building the image on the
+board itself is slow (Pillow is compiled from source; over 45 minutes on a Zero3 with an SD card), so use the
+prebuilt image there.
 
 ## Configuration (`config.yaml`)
 
@@ -68,6 +74,7 @@ Measured on Orange Pi Zero3 (refresh 10 s): 22 MB RSS, under 1 % of one core; bu
 | `net_interface` | `auto` | interface for network widgets |
 | `disk_path` | `/` | mount point for disk widgets (also `--disk-path`) |
 | `temp_sensor` | `auto` | psutil sensor name, e.g. `cpu_thermal` |
+| `io_device` | `auto` | block device for disk I/O widgets, e.g. `mmcblk0p1`; `auto` = the one holding `disk_path` |
 | `reset_on_start` | `false` | hardware reset at start (+5 s) |
 | `on_exit` | `off` | `off` turns the screen off when stopped, `keep` leaves the last frame |
 
@@ -119,6 +126,8 @@ baseline, which keeps values in line with labels painted in a background image.
 | `mem_total`, `mem_used`, `mem_free`, `mem_percent` | bytes / % (free = available) |
 | `disk_total`, `disk_used`, `disk_free`, `disk_percent` | bytes / % |
 | `net_down`, `net_up` (bytes/s), `net_rx`, `net_tx` (bytes since boot) | numbers |
+| `io_read`, `io_write` (bytes/s), `io_read_total`, `io_write_total`, `io_busy` (% of time the disk was busy, like `iostat %util`), `io_device` | disk I/O |
+| `cpu_iowait` | % of CPU time waiting for I/O |
 
 ### Format specs
 

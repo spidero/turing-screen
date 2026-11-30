@@ -1,7 +1,14 @@
 # SBC Dashboard - status panel for single-board computers (Orange Pi, Raspberry Pi, ...):
-# CPU and network graphs, load average, memory and disk. Originally ported from a custom theme for
-# turing-smart-screen-python.
-# Static frames and labels are part of background.png; widgets below draw only the data.
+# CPU, network and disk I/O graphs, load average, memory and disk. Originally ported from a custom theme
+# for turing-smart-screen-python. Frames and most labels are part of background.png.
+#
+# Colours have one meaning each:
+#   orange  #fa8c32  CPU / load / used          green  #82e6a0  free / OK
+#   blue    #4fb3ff  network download           violet #c39bff  network upload
+#   yellow  #ffd166  disk read                  red-orange #ff7b54  disk write
+#   cyan    #38c8d7  percentages of memory and disk
+#   red     #f85149  over a threshold (CPU >= 85 %, temperature >= 70 C, memory/disk >= 90 %, disk busy >= 80 %)
+# The clock shows HH:MM: with refresh every 10 s seconds would jump by 10.
 name: SBC Dashboard
 orientation: landscape
 size: [480, 320]
@@ -19,9 +26,11 @@ widgets:
   - {type: text, text: "{uptime:dur}", pos: [356, 13], baseline: 25, size: [110, 16], font_size: 11, color: "#fa963c"}
 
   # --- CPU ----------------------------------------------------------------------
-  - {type: text, text: "{cpu_percent:.0f}%", pos: [56, 56], baseline: 68, size: [48, 16], color: "#fa8c32"}
+  - {type: text, text: "CPU:", pos: [19, 56], baseline: 68, size: [36, 16], color: "#6ed4e0"}
+  - {type: text, text: "{cpu_percent:.0f}%", pos: [56, 56], baseline: 68, size: [48, 16], color: "#fa8c32",
+     color_by: cpu_percent, thresholds: [[85, "#f85149"]]}
   - {type: text, text: "{cpu_ghz:.2f} GHz", pos: [152, 56], baseline: 68, size: [74, 16], interval: 5}
-  - {type: bar, value: cpu_percent, pos: [19, 76], size: [206, 6], color: "#fa8c32"}
+  - {type: bar, value: cpu_percent, pos: [19, 76], size: [206, 6], color: "#fa8c32", thresholds: [[85, "#f85149"]]}
   - type: graph
     value: cpu_percent
     pos: [18, 90]
@@ -29,55 +38,74 @@ widgets:
     min: 0
     max: 100
     history: 50
-    color: "#fa5a3c"
+    color: "#fa8c32"
     line_width: 2
-    axis: {color: "#5a7887", font_size: 9, label: "{:.0f}%"}
-  # Load average (1, 5, 15 min) like `uptime`, drawn over the top-right corner of the CPU graph
+    axis: {color: "#7f9aab", font_size: 9, label: "{:.0f}%"}
+  # Load average (1, 5, 15 min) like `uptime`, over the top-right corner of the CPU graph
   - {type: text, text: "load {load1:.2f} {load5:.2f} {load15:.2f}", pos: [60, 91], size: [164, 14],
      font_size: 10, color: "#8aa0ad", outline: "#161b23", align: right}
-  - {type: text, text: "{cpu_temp:.0f}°C", pos: [58, 161], baseline: 173, size: [60, 16], color: "#fa8c32", interval: 3}
-  - {type: bar, value: cpu_temp, pos: [19, 181], size: [206, 6], max: 100, color: "#fa6e32", interval: 3}
+  - {type: text, text: "{cpu_temp:.0f}°C", pos: [58, 161], baseline: 173, size: [60, 16], color: "#fa8c32",
+     color_by: cpu_temp, thresholds: [[70, "#f85149"]], interval: 3}
+  - {type: bar, value: cpu_temp, pos: [19, 181], size: [206, 6], max: 100, color: "#fa8c32",
+     thresholds: [[70, "#f85149"]], interval: 3}
 
   # --- date and time ------------------------------------------------------------
   - {type: text, text: "{now:date}", pos: [18, 198], size: [118, 16], color: "#c8d2dc", interval: 60}
-  - {type: text, text: "{now:%H:%M:%S}", pos: [140, 198], size: [86, 16], align: right}
+  - {type: text, text: "{now:%H:%M}", pos: [140, 198], size: [86, 16], align: right}
 
-  # --- network (interface name is part of the background) ------------------------
-  - {type: text, text: "{net_down:rate}", pos: [290, 56], baseline: 68, size: [102, 16], font_size: 11, color: "#82e6a0"}
-  - {type: text, text: "{net_rx:size}", pos: [394, 56], baseline: 68, size: [70, 16], font_size: 11, color: "#c8d2dc", align: right}
+  # --- network: download and upload on one graph -----------------------------------
+  - {type: text, text: "{net_down:rate}", pos: [290, 56], baseline: 68, size: [70, 16], font_size: 11, color: "#4fb3ff"}
+  - {type: text, text: "Up:", pos: [364, 56], baseline: 68, size: [24, 16], color: "#6ed4e0"}
+  - {type: text, text: "{net_up:rate}", pos: [390, 56], baseline: 68, size: [74, 16], font_size: 11, color: "#c39bff"}
   - type: graph
-    value: net_down
+    series:
+      - {value: net_down, color: "#4fb3ff"}
+      - {value: net_up, color: "#c39bff"}
     pos: [254, 74]
-    size: [208, 58]
+    size: [208, 60]
     min: 0
     max: 10240          # autoscale never goes below 10 KB/s
     autoscale: true
     history: 50
-    color: "#82e6a0"
-    axis: {color: "#5a7887", font_size: 9, label: "{:size}"}
-  - {type: text, text: "{net_up:rate}", pos: [290, 140], baseline: 152, size: [102, 16], font_size: 11, color: "#fa8c32"}
-  - {type: text, text: "{net_tx:size}", pos: [394, 140], baseline: 152, size: [70, 16], font_size: 11, color: "#c8d2dc", align: right}
+    axis: {color: "#7f9aab", font_size: 9, label: "{:size}"}
+  - {type: text, text: "rx {net_rx:size} tx {net_tx:size}", pos: [300, 75], size: [160, 14],
+     font_size: 10, color: "#8aa0ad", outline: "#161b23", align: right, interval: 10}
+
+  # --- disk I/O: read and write on one graph ------------------------------------------
+  - {type: rect, pos: [250, 140], size: [216, 1], fill: "#2a4d57"}
+  - {type: text, text: "I/O", pos: [254, 146], baseline: 158, size: [30, 16], color: "#6ed4e0"}
+  - {type: text, text: "R:", pos: [290, 146], baseline: 158, size: [16, 16], color: "#6ed4e0"}
+  - {type: text, text: "{io_read:rate}", pos: [309, 146], baseline: 158, size: [62, 16], font_size: 11, color: "#ffd166"}
+  - {type: text, text: "W:", pos: [374, 146], baseline: 158, size: [16, 16], color: "#6ed4e0"}
+  - {type: text, text: "{io_write:rate}", pos: [393, 146], baseline: 158, size: [71, 16], font_size: 11, color: "#ff7b54"}
   - type: graph
-    value: net_up
-    pos: [254, 158]
-    size: [208, 58]
+    series:
+      - {value: io_read, color: "#ffd166"}
+      - {value: io_write, color: "#ff7b54"}
+    pos: [254, 164]
+    size: [208, 54]
     min: 0
-    max: 10240
+    max: 102400         # autoscale never goes below 100 KB/s
     autoscale: true
     history: 50
-    color: "#fa8c32"
-    axis: {color: "#5a7887", font_size: 9, label: "{:size}"}
+    axis: {color: "#7f9aab", font_size: 9, label: "{:size}"}
+  # Disk busy share (like iostat %util) and CPU iowait: what really slows an SD-card board down
+  - {type: text, text: "busy {io_busy:.0f}% wait {cpu_iowait:.0f}%", pos: [300, 165], size: [160, 14],
+     font_size: 10, color: "#8aa0ad", outline: "#161b23", align: right,
+     color_by: io_busy, thresholds: [[50, "#ffd166"], [80, "#f85149"]]}
 
   # --- memory -------------------------------------------------------------------
   - {type: text, text: "{mem_total:size}", pos: [62, 248], baseline: 260, size: [74, 16], interval: 60}
-  - {type: text, text: "{mem_percent:.0f}%", pos: [176, 248], baseline: 260, size: [50, 16], color: "#38c8d7", align: right, interval: 5}
-  - {type: bar, value: mem_percent, pos: [19, 269], size: [206, 7], color: "#38c8d7", interval: 5}
+  - {type: text, text: "{mem_percent:.0f}%", pos: [176, 248], baseline: 260, size: [50, 16], color: "#38c8d7", align: right,
+     color_by: mem_percent, thresholds: [[90, "#f85149"]], interval: 5}
+  - {type: bar, value: mem_percent, pos: [19, 269], size: [206, 7], color: "#38c8d7", thresholds: [[90, "#f85149"]], interval: 5}
   - {type: text, text: "{mem_used:size}", pos: [54, 287], baseline: 299, size: [66, 16], color: "#fa8c32", interval: 5}
   - {type: text, text: "{mem_free:size}", pos: [162, 287], baseline: 299, size: [66, 16], color: "#82e6a0", interval: 5}
 
-  # --- disk ---------------------------------------------------------------------
+  # --- disk usage ---------------------------------------------------------------
   - {type: text, text: "{disk_total:size}", pos: [298, 248], baseline: 260, size: [74, 16], interval: 60}
-  - {type: text, text: "{disk_percent:.0f}%", pos: [412, 248], baseline: 260, size: [50, 16], color: "#38c8d7", align: right, interval: 10}
-  - {type: bar, value: disk_percent, pos: [255, 269], size: [206, 7], color: "#38c8d7", interval: 10}
+  - {type: text, text: "{disk_percent:.0f}%", pos: [412, 248], baseline: 260, size: [50, 16], color: "#38c8d7", align: right,
+     color_by: disk_percent, thresholds: [[90, "#f85149"]], interval: 10}
+  - {type: bar, value: disk_percent, pos: [255, 269], size: [206, 7], color: "#38c8d7", thresholds: [[90, "#f85149"]], interval: 10}
   - {type: text, text: "{disk_used:size}", pos: [290, 287], baseline: 299, size: [66, 16], color: "#fa8c32", interval: 10}
   - {type: text, text: "{disk_free:size}", pos: [398, 287], baseline: 299, size: [66, 16], color: "#82e6a0", interval: 10}

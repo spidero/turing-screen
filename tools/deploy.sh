@@ -3,7 +3,8 @@
 # Usage: tools/deploy.sh user@host [--docker | --restart]   (or TSS_TARGET=user@host tools/deploy.sh ...)
 #   (no flag)  rsync + (re)create the virtualenv if requirements changed (systemd mode, no restart)
 #   --restart  same, then restart the systemd service (needs passwordless sudo)
-#   --docker   rsync, then `docker compose up -d --build` (rebuilds only what changed)
+#   --docker   rsync, then `docker compose pull` + `up -d` (prebuilt image from ghcr.io, built by GitHub Actions;
+#              set TSS_TAG in the target's .env to use e.g. the dev image)
 # A local .env on the target (e.g. TSS_DEVICE=/dev/serial/by-id/...) is never overwritten.
 set -euo pipefail
 TARGET="${1:-${TSS_TARGET:?usage: tools/deploy.sh user@host [--docker|--restart]  (or set TSS_TARGET)}}"
@@ -15,7 +16,7 @@ rsync -a --delete --exclude .git --exclude .venv --exclude __pycache__ --exclude
   --exclude .env ./ "$TARGET:$DIR/"
 
 if [ "$MODE" = "--docker" ]; then
-  ssh "$TARGET" "cd $DIR && docker compose up -d --build && docker compose ps"
+  ssh "$TARGET" "cd $DIR && docker compose pull && docker compose up -d && docker compose ps"
   exit 0
 fi
 
