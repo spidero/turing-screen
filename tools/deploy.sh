@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
-# Copy the project to the Orange Pi and (re)create its virtualenv if requirements changed.
-# Usage: tools/deploy.sh user@host [--restart]   (or TSS_TARGET=user@host tools/deploy.sh)
+# Copy the project to the target machine and apply it.
+# Usage: tools/deploy.sh user@host [--docker | --restart]   (or TSS_TARGET=user@host tools/deploy.sh ...)
+#   (no flag)  rsync + (re)create the virtualenv if requirements changed (systemd mode, no restart)
+#   --restart  same, then restart the systemd service (needs passwordless sudo)
+#   --docker   rsync, then `docker compose up -d --build` (rebuilds only what changed)
+# A local .env on the target (e.g. TSS_DEVICE=/dev/serial/by-id/...) is never overwritten.
 set -euo pipefail
-TARGET="${1:-${TSS_TARGET:?usage: tools/deploy.sh user@host [--restart]  (or set TSS_TARGET)}}"
+TARGET="${1:-${TSS_TARGET:?usage: tools/deploy.sh user@host [--docker|--restart]  (or set TSS_TARGET)}}"
+MODE="${2:-}"
 DIR="turing-screen"
 cd "$(dirname "$0")/.."
 
 rsync -a --delete --exclude .git --exclude .venv --exclude __pycache__ --exclude 'preview*.png' \
-  ./ "$TARGET:$DIR/"
+  --exclude .env ./ "$TARGET:$DIR/"
+
+if [ "$MODE" = "--docker" ]; then
+  ssh "$TARGET" "cd $DIR && docker compose up -d --build && docker compose ps"
+  exit 0
+fi
 
 ssh "$TARGET" "cd $DIR && \
   if [ ! -x .venv/bin/python ] || ! cmp -s requirements.txt .venv/requirements.txt; then \
@@ -15,6 +25,6 @@ ssh "$TARGET" "cd $DIR && \
     .venv/bin/python -m pip install -q -r requirements.txt && cp requirements.txt .venv/; fi && \
   .venv/bin/python -m tss --version"
 
-if [ "${2:-}" = "--restart" ]; then
+if [ "$MODE" = "--restart" ]; then
   ssh "$TARGET" "sudo systemctl restart turing-screen && systemctl is-active turing-screen"
 fi
