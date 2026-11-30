@@ -25,7 +25,7 @@ def sample(i: int) -> dict:
     up = max(0.0, 28_000 + 20_000 * math.sin(i / 3 + 1))
     load1 = 0.55 + cpu / 60
     return {
-        "hostname": "orangepi", "ip": "192.168.1.50", "net_interface": "wlan0",
+        "hostname": "sbc-node", "ip": "192.168.1.50", "net_interface": "wlan0",
         "now": dt.datetime(2026, 11, 29, 14, 31, 0) + dt.timedelta(seconds=i),
         "uptime": 3 * 86400 + 5 * 3600 + 42 * 60 + i,
         "cpu_percent": cpu, "cpu_freq": 1512.0, "cpu_ghz": 1.512,
