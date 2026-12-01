@@ -48,7 +48,7 @@ RUN apk add --no-cache scanelf \
       ! -name 'ascii.py' ! -name 'latin_1.py' ! -name 'idna.py' ! -name 'punycode.py' \
       ! -name 'raw_unicode_escape.py' ! -name 'unicode_escape.py' -delete \
  && find /usr/local -depth -name '__pycache__' -exec rm -rf {} + \
- && python3 -m compileall -q -j 0 $L >/dev/null \
+ && python3 -m compileall -q $L >/dev/null \
  && find /usr/local -name '*.so*' -exec strip --strip-unneeded {} + 2>/dev/null; \
     scanelf --needed --nobanner --format '%n#p' --recursive /usr/local \
       | tr ',' '\n' | sort -u \
