@@ -75,8 +75,13 @@ jobs:
             docker run --rm --read-only --tmpfs /out --user 65534 -v "$RUNNER_TEMP/ci.yaml:/ci.yaml:ro" \
               "$img" -c /ci.yaml -t "$theme" --simulate /out/frame.png --seconds 1
           done
-          docker run --rm --user 65534 --entrypoint python3 "$img" -c \
-            "import json, urllib.request; print(urllib.request.urlopen('https://api.github.com', timeout=20).status)"
+          # Any HTTP answer proves TLS works (api.github.com may answer 403 when the runner hits its rate limit)
+          docker run --rm --user 65534 --entrypoint python3 "$img" -c "$(printf '%s\n' \
+            'import json, urllib.error, urllib.request' \
+            'try:' \
+            '    print(urllib.request.urlopen("https://api.github.com", timeout=20).status)' \
+            'except urllib.error.HTTPError as e:' \
+            '    print("TLS ok, HTTP", e.code)')"
 
   manifest:
     needs: image
