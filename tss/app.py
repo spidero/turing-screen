@@ -1,6 +1,7 @@
 """Main loop: read sensors, render the theme, send changed regions to the screen."""
 
 import argparse
+import datetime as dt
 import logging
 import signal
 import sys
@@ -30,13 +31,42 @@ DEFAULT_CONFIG = {
     "reset_on_start": False,
     "on_exit": "off",          # off = turn the screen off, keep = leave the last frame
     "log_level": "info",
+    # Optional data sources, used only by themes that show them (see README, "Values")
+    "host_root": "auto",       # host file system root for os-release / reboot-required; auto = disk_path in a container
+    "disks": "auto",           # mount points for disk0..disk3 values, or a list of paths / {path, name}
+    "interfaces": "auto",      # interfaces for if0..if3 values, or a list of names
+    "processes": 8,            # rows of proc0..procN values (top processes by CPU)
+    "ping": {},                # {targets: [{name, host, port}], interval: 5, method: auto|icmp|tcp}
+    "services": [],            # TCP checks: [{name: ssh, host: 127.0.0.1, port: 22}]
+    "dns_filter": {},          # {type: pihole|pihole5|adguard, url, password, password_file, username, interval}
+    "public_ip": {},           # {url: "http://api.ipify.org", interval: 600}; off unless a url is set
+    "weather": {},             # {provider: wbieszczady, city: Cisna} or {provider: open-meteo, latitude, longitude, name}
+    "night": {},               # {start: "22:00", end: "07:00", brightness: 1}: dimmer backlight at night
 }
 
 
+def _minutes(hhmm) -> int:
+    h, m = str(hhmm).split(":")
+    return int(h) * 60 + int(m)
+
+
+def brightness_at(config: dict, now: dt.datetime) -> int:
+    """Backlight for this moment: night.brightness between night.start and night.end, else brightness."""
+    night = config.get("night") or {}
+    if not night or "start" not in night or "end" not in night:
+        return int(config["brightness"])
+    start, end, cur = _minutes(night["start"]), _minutes(night["end"]), now.hour * 60 + now.minute
+    inside = start <= cur < end if start <= end else (cur >= start or cur < end)
+    return int(night.get("brightness", 0)) if inside else int(config["brightness"])
+
+
 def load_config(path: Path) -> dict:
+    """Defaults, then config.yaml, then config.local.yaml next to it (machine-specific settings that
+    deployments copying config.yaml must not overwrite)."""
     config = dict(DEFAULT_CONFIG)
-    if path.is_file():
-        config.update(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    for file in (path, path.with_name("config.local.yaml")):
+        if file.is_file():
+            config.update(yaml.safe_load(file.read_text(encoding="utf-8")) or {})
     return config
 
 
@@ -89,7 +119,8 @@ def run(config: dict, theme: Theme, sensors: Sensors):
         lcd.reset()
     lcd.hello()
     lcd.set_orientation(lcd.orientation)
-    lcd.set_brightness(config["brightness"])
+    brightness = brightness_at(config, dt.datetime.now())
+    lcd.set_brightness(brightness)
     lcd.screen_on()
     if (lcd.width, lcd.height) != theme.size:
         raise SystemExit(f"theme size {theme.size} does not match screen {lcd.width}x{lcd.height}")
@@ -111,7 +142,13 @@ def run(config: dict, theme: Theme, sensors: Sensors):
     try:
         while not stopping.is_set():
             t0 = time.monotonic()
-            frame = renderer.render(sensors.read())
+            values = sensors.read()
+            wanted = brightness_at(config, values["now"])
+            if wanted != brightness:
+                log.info("Brightness %d%% -> %d%%", brightness, wanted)
+                lcd.set_brightness(wanted)
+                brightness = wanted
+            frame = renderer.render(values)
             pixels = 0
             try:
                 for x, y, img in renderer.changes(frame):
@@ -123,7 +160,7 @@ def run(config: dict, theme: Theme, sensors: Sensors):
                 lcd.close()
                 lcd.open(attempts=1000, delay=2)
                 lcd.set_orientation(lcd.orientation)
-                lcd.set_brightness(config["brightness"])
+                lcd.set_brightness(brightness)
                 lcd.screen_on()
                 renderer.sent = None
                 continue
@@ -158,11 +195,15 @@ def main(argv=None):
         return 0
 
     theme = Theme(config["theme"], config["language"])
-    sensors = Sensors(config["net_interface"], config["disk_path"], config["temp_sensor"], config["io_device"])
-    if args.simulate:
-        simulate(theme, sensors, args.simulate, args.seconds, config["refresh"])
-    else:
-        run(config, theme, sensors)
+    sensors = Sensors(config["net_interface"], config["disk_path"], config["temp_sensor"], config["io_device"],
+                      options=config, keys=theme.keys)
+    try:
+        if args.simulate:
+            simulate(theme, sensors, args.simulate, args.seconds, config["refresh"])
+        else:
+            run(config, theme, sensors)
+    finally:
+        sensors.close()
     return 0
 
 

@@ -4,3 +4,5 @@ __pycache__/
 *.png.tmp
 /preview*.png
 .env
+config.local.yaml
+compose.override.yaml

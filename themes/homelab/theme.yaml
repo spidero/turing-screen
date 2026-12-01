@@ -1,0 +1,85 @@
+# Homelab - one server at a glance: system load, every mounted disk, TCP checks of your services,
+# failed systemd units and a pending reboot.
+# Configure in config.yaml:
+#   services: [{name: ssh, port: 22}, {name: nextcloud, host: 127.0.0.1, port: 443}, ...]   (up to 6)
+#   disks: auto     (or a list of mount points)
+# In Docker, failed units need systemctl and show "--"; the reboot flag is read from /host/run.
+name: Homelab
+orientation: landscape
+size: [480, 320]
+background: "#0b0f14"
+
+defaults:
+  font: RobotoMono-Bold.ttf
+  font_size: 13
+  color: "#e6edf3"
+
+widgets:
+  # --- frames and labels -------------------------------------------------------------
+  - {type: rect, pos: [12, 36], size: [226, 126], outline: "#1f2a36", radius: 8}
+  - {type: rect, pos: [244, 36], size: [224, 126], outline: "#1f2a36", radius: 8}
+  - {type: rect, pos: [12, 168], size: [456, 96], outline: "#1f2a36", radius: 8}
+  - {type: rect, pos: [12, 270], size: [456, 40], outline: "#1f2a36", radius: 8}
+  - {type: text, text: "SYSTEM", pos: [22, 42], size: [100, 14], font_size: 10, color: "#7d8b99"}
+  - {type: text, text: "STORAGE", pos: [254, 42], size: [100, 14], font_size: 10, color: "#7d8b99"}
+  - {type: text, text: "SERVICES", pos: [22, 174], size: [100, 14], font_size: 10, color: "#7d8b99"}
+
+  # --- header ---------------------------------------------------------------------------
+  - {type: text, text: "{hostname}", pos: [14, 8], size: [140, 20], font_size: 16, interval: 60}
+  - {type: text, text: "{os_name}", pos: [150, 11], size: [200, 16], font_size: 11, color: "#7d8b99", interval: 600}
+  - {type: text, text: "up {uptime:dur}", pos: [330, 9], size: [136, 18], color: "#fa963c", align: right}
+  - {type: text, text: "{services_count:.0f} checked, {services_down:.0f} down", pos: [230, 174], size: [228, 14],
+     font_size: 10, color: "#7d8b99", align: right, show_if: services_count, color_by: services_down,
+     thresholds: [[1, "#f85149"]]}
+  - {type: text, text: "add services: to config.yaml", pos: [22, 210], size: [436, 18], color: "#56636f",
+     align: center, show_if: "!services_count"}
+
+  - {type: text, text: "CPU", pos: [22, 62], size: [48, 16], baseline: 74, font_size: 11, color: "#7d8b99"}
+  - {type: bar, value: cpu_percent, min: 0, max: 100, pos: [70, 66], size: [100, 8], color: "#fa8c32", background: "#1f2a36", thresholds: [[85, "#f85149"]], interval: 1}
+  - {type: text, text: "{cpu_percent:.0f}%", pos: [172, 62], size: [56, 16], baseline: 74, align: right, interval: 1}
+  - {type: text, text: "RAM", pos: [22, 86], size: [48, 16], baseline: 98, font_size: 11, color: "#7d8b99"}
+  - {type: bar, value: mem_percent, min: 0, max: 100, pos: [70, 90], size: [100, 8], color: "#38c8d7", background: "#1f2a36", thresholds: [[90, "#f85149"]], interval: 5}
+  - {type: text, text: "{mem_percent:.0f}%", pos: [172, 86], size: [56, 16], baseline: 98, align: right, interval: 5}
+  - {type: text, text: "TEMP", pos: [22, 110], size: [48, 16], baseline: 122, font_size: 11, color: "#7d8b99"}
+  - {type: bar, value: cpu_temp, min: 30, max: 90, pos: [70, 114], size: [100, 8], color: "#56d364", background: "#1f2a36", thresholds: [[70, "#f85149"]], interval: 3}
+  - {type: text, text: "{cpu_temp:.0f}°C", pos: [172, 110], size: [56, 16], baseline: 122, align: right, interval: 3}
+  - {type: text, text: "LOAD", pos: [22, 134], size: [48, 16], baseline: 146, font_size: 11, color: "#7d8b99"}
+  - {type: bar, value: load_percent, min: 0, max: 100, pos: [70, 138], size: [100, 8], color: "#c39bff", background: "#1f2a36", thresholds: [[100, "#f85149"]], interval: 1}
+  - {type: text, text: "{load1:.2f}", pos: [172, 134], size: [56, 16], baseline: 146, align: right, interval: 1}
+  - {type: text, text: "{disk0_name}", pos: [254, 60], size: [110, 14], font_size: 11, color: "#c9d4df", show_if: disk0_name, interval: 30}
+  - {type: text, text: "{disk0_used:size}/{disk0_total:size} {disk0_percent:>3.0f}%", pos: [330, 60], size: [128, 14], font_size: 11, align: right, show_if: disk0_name, color_by: disk0_percent, thresholds: [[90, "#f85149"]], interval: 30}
+  - {type: bar, value: disk0_percent, pos: [254, 76], size: [204, 5], color: "#38c8d7", background: "#1f2a36", thresholds: [[90, "#f85149"]], show_if: disk0_name, interval: 30}
+  - {type: text, text: "{disk1_name}", pos: [254, 86], size: [110, 14], font_size: 11, color: "#c9d4df", show_if: disk1_name, interval: 30}
+  - {type: text, text: "{disk1_used:size}/{disk1_total:size} {disk1_percent:>3.0f}%", pos: [330, 86], size: [128, 14], font_size: 11, align: right, show_if: disk1_name, color_by: disk1_percent, thresholds: [[90, "#f85149"]], interval: 30}
+  - {type: bar, value: disk1_percent, pos: [254, 102], size: [204, 5], color: "#38c8d7", background: "#1f2a36", thresholds: [[90, "#f85149"]], show_if: disk1_name, interval: 30}
+  - {type: text, text: "{disk2_name}", pos: [254, 112], size: [110, 14], font_size: 11, color: "#c9d4df", show_if: disk2_name, interval: 30}
+  - {type: text, text: "{disk2_used:size}/{disk2_total:size} {disk2_percent:>3.0f}%", pos: [330, 112], size: [128, 14], font_size: 11, align: right, show_if: disk2_name, color_by: disk2_percent, thresholds: [[90, "#f85149"]], interval: 30}
+  - {type: bar, value: disk2_percent, pos: [254, 128], size: [204, 5], color: "#38c8d7", background: "#1f2a36", thresholds: [[90, "#f85149"]], show_if: disk2_name, interval: 30}
+  - {type: text, text: "{disk3_name}", pos: [254, 138], size: [110, 14], font_size: 11, color: "#c9d4df", show_if: disk3_name, interval: 30}
+  - {type: text, text: "{disk3_used:size}/{disk3_total:size} {disk3_percent:>3.0f}%", pos: [330, 138], size: [128, 14], font_size: 11, align: right, show_if: disk3_name, color_by: disk3_percent, thresholds: [[90, "#f85149"]], interval: 30}
+  - {type: bar, value: disk3_percent, pos: [254, 154], size: [204, 5], color: "#38c8d7", background: "#1f2a36", thresholds: [[90, "#f85149"]], show_if: disk3_name, interval: 30}
+  - {type: bar, value: svc0_ok, min: 0, max: 1, pos: [23, 195], size: [10, 10], color: "#56d364", background: "#f85149", show_if: svc0_name}
+  - {type: text, text: "{svc0_name}", pos: [38, 190], size: [80, 18], baseline: 204, show_if: svc0_name}
+  - {type: text, text: "{svc0_ms:.0f}ms", pos: [112, 190], size: [44, 18], baseline: 204, font_size: 11, color: "#7d8b99", align: right, show_if: svc0_name}
+  - {type: bar, value: svc1_ok, min: 0, max: 1, pos: [173, 195], size: [10, 10], color: "#56d364", background: "#f85149", show_if: svc1_name}
+  - {type: text, text: "{svc1_name}", pos: [188, 190], size: [80, 18], baseline: 204, show_if: svc1_name}
+  - {type: text, text: "{svc1_ms:.0f}ms", pos: [262, 190], size: [44, 18], baseline: 204, font_size: 11, color: "#7d8b99", align: right, show_if: svc1_name}
+  - {type: bar, value: svc2_ok, min: 0, max: 1, pos: [323, 195], size: [10, 10], color: "#56d364", background: "#f85149", show_if: svc2_name}
+  - {type: text, text: "{svc2_name}", pos: [338, 190], size: [80, 18], baseline: 204, show_if: svc2_name}
+  - {type: text, text: "{svc2_ms:.0f}ms", pos: [412, 190], size: [44, 18], baseline: 204, font_size: 11, color: "#7d8b99", align: right, show_if: svc2_name}
+  - {type: bar, value: svc3_ok, min: 0, max: 1, pos: [23, 221], size: [10, 10], color: "#56d364", background: "#f85149", show_if: svc3_name}
+  - {type: text, text: "{svc3_name}", pos: [38, 216], size: [80, 18], baseline: 230, show_if: svc3_name}
+  - {type: text, text: "{svc3_ms:.0f}ms", pos: [112, 216], size: [44, 18], baseline: 230, font_size: 11, color: "#7d8b99", align: right, show_if: svc3_name}
+  - {type: bar, value: svc4_ok, min: 0, max: 1, pos: [173, 221], size: [10, 10], color: "#56d364", background: "#f85149", show_if: svc4_name}
+  - {type: text, text: "{svc4_name}", pos: [188, 216], size: [80, 18], baseline: 230, show_if: svc4_name}
+  - {type: text, text: "{svc4_ms:.0f}ms", pos: [262, 216], size: [44, 18], baseline: 230, font_size: 11, color: "#7d8b99", align: right, show_if: svc4_name}
+  - {type: bar, value: svc5_ok, min: 0, max: 1, pos: [323, 221], size: [10, 10], color: "#56d364", background: "#f85149", show_if: svc5_name}
+  - {type: text, text: "{svc5_name}", pos: [338, 216], size: [80, 18], baseline: 230, show_if: svc5_name}
+  - {type: text, text: "{svc5_ms:.0f}ms", pos: [412, 216], size: [44, 18], baseline: 230, font_size: 11, color: "#7d8b99", align: right, show_if: svc5_name}
+
+  # --- status bar --------------------------------------------------------------------------
+  - {type: text, text: "systemd {failed_status}", pos: [22, 281], size: [150, 18], color: "#56d364",
+     color_by: failed_units, thresholds: [[1, "#f85149"]], interval: 30}
+  - {type: text, text: "{reboot_status}", pos: [160, 281], size: [160, 18], align: center, color: "#7d8b99",
+     color_by: reboot_required, thresholds: [[1, "#ffd166"]], interval: 30}
+  - {type: text, text: "{ip}", pos: [326, 281], size: [132, 18], align: right, color: "#56d364", interval: 5}

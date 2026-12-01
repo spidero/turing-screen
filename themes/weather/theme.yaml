@@ -1,0 +1,78 @@
+# Weather station - current weather with a drawn icon, wind, humidity, pressure, sunrise and sunset,
+# and a 5-day forecast. Labels are in Polish (descriptions from the APIs are Polish with language: pl).
+# Configure in config.yaml, one of:
+#   weather: {provider: wbieszczady, city: Cisna}       # Cisna, Wetlina, Ustrzyki Dolne, Ustrzyki Górne,
+#                                                       # Lutowiska, Solina (https://wbieszczady.eu/pogoda/)
+#   weather: {provider: open-meteo, latitude: 52.23, longitude: 21.01, name: Warszawa}   # anywhere
+# The API is polled every 10 minutes (weather.interval, seconds); the last reading stays on screen
+# when the network is down, with the update time shown in red.
+name: Weather
+orientation: landscape
+size: [480, 320]
+background: "#0b0f14"
+
+defaults:
+  font: RobotoMono-Bold.ttf
+  font_size: 13
+  color: "#e6edf3"
+
+widgets:
+  # --- header ---------------------------------------------------------------------------
+  - {type: text, text: "{weather_city}", pos: [14, 8], size: [170, 22], font: Roboto-Bold.ttf, font_size: 18,
+     interval: 60}
+  - {type: text, text: "pomiar {weather_updated:%H:%M}", pos: [180, 12], size: [140, 16], font_size: 11,
+     align: center, color: "#f85149", color_by: weather_ok, thresholds: [[1, "#56636f"]], interval: 30}
+  - {type: text, text: "{now:%H:%M}", pos: [366, 8], size: [100, 22], font: Roboto-Bold.ttf, font_size: 18,
+     color: "#7d8b99", align: right}
+
+  # --- now --------------------------------------------------------------------------------
+  - {type: weather_icon, value: weather_icon, pos: [12, 34], size: [116, 116], interval: 60}
+  - {type: text, text: "{weather_temp:.1f}°", pos: [128, 34], size: [184, 70], font: Roboto-Bold.ttf, font_size: 60,
+     align: center, valign: middle, color: "#e6edf3", color_by: weather_temp,
+     thresholds: [[-100, "#7cc4ff"], [0.5, "#e6edf3"], [25, "#fa8c32"], [30, "#f85149"]], interval: 60}
+  - {type: text, text: "{weather_desc}", pos: [124, 107], size: [192, 20], font: Roboto-Bold.ttf, font_size: 13,
+     align: center, color: "#c9d4df", interval: 60}
+  - {type: text, text: "odczuwalna {weather_feels:.0f}°", pos: [128, 128], size: [184, 18], font_size: 12,
+     align: center, color: "#7d8b99", interval: 60}
+  - {type: rect, pos: [318, 36], size: [150, 114], outline: "#1f2a36", radius: 8}
+
+  - {type: text, text: "wiatr", pos: [326, 44], size: [80, 16], baseline: 57, font_size: 11, color: "#7d8b99"}
+  - {type: text, text: "{weather_wind:.1f} m/s", pos: [380, 44], size: [80, 16], baseline: 57, align: right, interval: 60}
+  - {type: text, text: "wilgotność", pos: [326, 65], size: [80, 16], baseline: 78, font_size: 11, color: "#7d8b99"}
+  - {type: text, text: "{weather_humidity:.0f}%", pos: [380, 65], size: [80, 16], baseline: 78, align: right, interval: 60}
+  - {type: text, text: "ciśnienie", pos: [326, 86], size: [80, 16], baseline: 99, font_size: 11, color: "#7d8b99"}
+  - {type: text, text: "{weather_pressure:.0f} hPa", pos: [380, 86], size: [80, 16], baseline: 99, align: right, interval: 60}
+  - {type: text, text: "wschód", pos: [326, 107], size: [80, 16], baseline: 120, font_size: 11, color: "#7d8b99"}
+  - {type: text, text: "{weather_sunrise}", pos: [380, 107], size: [80, 16], baseline: 120, align: right, interval: 60}
+  - {type: text, text: "zachód", pos: [326, 128], size: [80, 16], baseline: 141, font_size: 11, color: "#7d8b99"}
+  - {type: text, text: "{weather_sunset}", pos: [380, 128], size: [80, 16], baseline: 141, align: right, interval: 60}
+  - {type: rect, pos: [12, 158], size: [88, 152], fill: "#111821", radius: 8}
+  - {type: text, text: "{fc0_date:weekday}", pos: [12, 164], size: [88, 18], align: center, color: "#fa8c32", show_if: fc0_date, interval: 300}
+  - {type: weather_icon, value: fc0_icon, pos: [28, 184], size: [56, 56], show_if: fc0_date, interval: 300}
+  - {type: text, text: "{fc0_max:.0f}°", pos: [12, 244], size: [88, 24], font: Roboto-Bold.ttf, font_size: 21, align: center, color: "#e6edf3", color_by: fc0_max, thresholds: [[-100, "#7cc4ff"], [0.5, "#e6edf3"], [25, "#fa8c32"]], show_if: fc0_date, interval: 300}
+  - {type: text, text: "{fc0_min:.0f}°", pos: [12, 268], size: [88, 18], align: center, color: "#7d8b99", show_if: fc0_date, interval: 300}
+  - {type: text, text: "opady {fc0_rain:.0f}%", pos: [12, 288], size: [88, 16], font_size: 11, align: center, color: "#4fb3ff", color_by: fc0_rain, thresholds: [[0, "#56636f"], [30, "#4fb3ff"]], show_if: fc0_date, interval: 300}
+  - {type: rect, pos: [104, 158], size: [88, 152], fill: "#111821", radius: 8}
+  - {type: text, text: "{fc1_date:weekday}", pos: [104, 164], size: [88, 18], align: center, color: "#c9d4df", show_if: fc1_date, interval: 300}
+  - {type: weather_icon, value: fc1_icon, pos: [120, 184], size: [56, 56], show_if: fc1_date, interval: 300}
+  - {type: text, text: "{fc1_max:.0f}°", pos: [104, 244], size: [88, 24], font: Roboto-Bold.ttf, font_size: 21, align: center, color: "#e6edf3", color_by: fc1_max, thresholds: [[-100, "#7cc4ff"], [0.5, "#e6edf3"], [25, "#fa8c32"]], show_if: fc1_date, interval: 300}
+  - {type: text, text: "{fc1_min:.0f}°", pos: [104, 268], size: [88, 18], align: center, color: "#7d8b99", show_if: fc1_date, interval: 300}
+  - {type: text, text: "opady {fc1_rain:.0f}%", pos: [104, 288], size: [88, 16], font_size: 11, align: center, color: "#4fb3ff", color_by: fc1_rain, thresholds: [[0, "#56636f"], [30, "#4fb3ff"]], show_if: fc1_date, interval: 300}
+  - {type: rect, pos: [196, 158], size: [88, 152], fill: "#111821", radius: 8}
+  - {type: text, text: "{fc2_date:weekday}", pos: [196, 164], size: [88, 18], align: center, color: "#c9d4df", show_if: fc2_date, interval: 300}
+  - {type: weather_icon, value: fc2_icon, pos: [212, 184], size: [56, 56], show_if: fc2_date, interval: 300}
+  - {type: text, text: "{fc2_max:.0f}°", pos: [196, 244], size: [88, 24], font: Roboto-Bold.ttf, font_size: 21, align: center, color: "#e6edf3", color_by: fc2_max, thresholds: [[-100, "#7cc4ff"], [0.5, "#e6edf3"], [25, "#fa8c32"]], show_if: fc2_date, interval: 300}
+  - {type: text, text: "{fc2_min:.0f}°", pos: [196, 268], size: [88, 18], align: center, color: "#7d8b99", show_if: fc2_date, interval: 300}
+  - {type: text, text: "opady {fc2_rain:.0f}%", pos: [196, 288], size: [88, 16], font_size: 11, align: center, color: "#4fb3ff", color_by: fc2_rain, thresholds: [[0, "#56636f"], [30, "#4fb3ff"]], show_if: fc2_date, interval: 300}
+  - {type: rect, pos: [288, 158], size: [88, 152], fill: "#111821", radius: 8}
+  - {type: text, text: "{fc3_date:weekday}", pos: [288, 164], size: [88, 18], align: center, color: "#c9d4df", show_if: fc3_date, interval: 300}
+  - {type: weather_icon, value: fc3_icon, pos: [304, 184], size: [56, 56], show_if: fc3_date, interval: 300}
+  - {type: text, text: "{fc3_max:.0f}°", pos: [288, 244], size: [88, 24], font: Roboto-Bold.ttf, font_size: 21, align: center, color: "#e6edf3", color_by: fc3_max, thresholds: [[-100, "#7cc4ff"], [0.5, "#e6edf3"], [25, "#fa8c32"]], show_if: fc3_date, interval: 300}
+  - {type: text, text: "{fc3_min:.0f}°", pos: [288, 268], size: [88, 18], align: center, color: "#7d8b99", show_if: fc3_date, interval: 300}
+  - {type: text, text: "opady {fc3_rain:.0f}%", pos: [288, 288], size: [88, 16], font_size: 11, align: center, color: "#4fb3ff", color_by: fc3_rain, thresholds: [[0, "#56636f"], [30, "#4fb3ff"]], show_if: fc3_date, interval: 300}
+  - {type: rect, pos: [380, 158], size: [88, 152], fill: "#111821", radius: 8}
+  - {type: text, text: "{fc4_date:weekday}", pos: [380, 164], size: [88, 18], align: center, color: "#c9d4df", show_if: fc4_date, interval: 300}
+  - {type: weather_icon, value: fc4_icon, pos: [396, 184], size: [56, 56], show_if: fc4_date, interval: 300}
+  - {type: text, text: "{fc4_max:.0f}°", pos: [380, 244], size: [88, 24], font: Roboto-Bold.ttf, font_size: 21, align: center, color: "#e6edf3", color_by: fc4_max, thresholds: [[-100, "#7cc4ff"], [0.5, "#e6edf3"], [25, "#fa8c32"]], show_if: fc4_date, interval: 300}
+  - {type: text, text: "{fc4_min:.0f}°", pos: [380, 268], size: [88, 18], align: center, color: "#7d8b99", show_if: fc4_date, interval: 300}
+  - {type: text, text: "opady {fc4_rain:.0f}%", pos: [380, 288], size: [88, 16], font_size: 11, align: center, color: "#4fb3ff", color_by: fc4_rain, thresholds: [[0, "#56636f"], [30, "#4fb3ff"]], show_if: fc4_date, interval: 300}

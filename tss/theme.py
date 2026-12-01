@@ -8,6 +8,7 @@ pixels really changed are sent to the screen.
 import datetime as dt
 import logging
 import math
+import re
 import string
 import time
 from collections import deque
@@ -30,6 +31,16 @@ MONTHS = {
 WEEKDAYS = {
     "pl": ["pon", "wt", "śr", "czw", "pt", "sob", "nd"],
     "en": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+}
+WEEKDAYS_FULL = {
+    "pl": ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"],
+    "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+}
+MONTHS_FULL = {  # Polish in the genitive case, as in a date: "1 grudnia 2026"
+    "pl": ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września",
+           "października", "listopada", "grudnia"],
+    "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+           "November", "December"],
 }
 UNITS = ["B", "K", "M", "G", "T"]
 
@@ -67,6 +78,7 @@ class ValueFormatter(string.Formatter):
     {x:rate}                              bytes per second, e.g. '5.7M/s'
     {x:dur}                               seconds as '1d 02:14' or '0:14:05'
     {now:date}  {now:weekday}             localized date ('29 lis 2026'), weekday name
+    {now:longdate}  {now:longweekday}     '29 listopada 2026', 'niedziela'
     {now:%H:%M:%S}                        any strftime pattern
     Missing values (None) are shown as '--'.
     """
@@ -98,12 +110,24 @@ class ValueFormatter(string.Formatter):
             text = f"{value.day} {MONTHS[self.language][value.month - 1]} {value.year}"
         elif kind == "weekday" and isinstance(value, dt.datetime):
             text = WEEKDAYS[self.language][value.weekday()]
+        elif kind == "longdate" and isinstance(value, dt.datetime):
+            text = f"{value.day} {MONTHS_FULL[self.language][value.month - 1]} {value.year}"
+        elif kind == "longweekday" and isinstance(value, dt.datetime):
+            text = WEEKDAYS_FULL[self.language][value.weekday()]
         else:
             return super().format_field(value, spec)
         return format(text, align) if align else text
 
 
 # --- helpers ----------------------------------------------------------------------
+
+class Values(dict):
+    """Sensor values for templates: a name without a value yet (a background check that has not answered,
+    a fifth core on a four-core board) formats as '--' instead of failing."""
+
+    def __missing__(self, key):
+        return None
+
 
 def parse_color(value, default=(255, 255, 255)):
     if value is None:
@@ -159,6 +183,22 @@ class Widget:
         self.interval = float(spec.get("interval", 1))
         self._last_update = -math.inf
         self.state = None
+        # show_if: value name(s); the widget is drawn only while all of them have a value
+        # ("!name": only while that value is missing)
+        show_if = spec.get("show_if")
+        self.show_if = [show_if] if isinstance(show_if, str) else list(show_if or [])
+        self.visible = True
+        self._keys = None
+
+    def keys(self) -> set:
+        """Names of the values this widget reads (sensors compute optional groups only when needed)."""
+        keys = {k.lstrip("!") for k in self.show_if}
+        for name in ("value", "color_by"):
+            if self.spec.get(name):
+                keys.add(str(self.spec[name]))
+        for item in self.spec.get("series") or []:
+            keys.add(str(item["value"]))
+        return keys
 
     @property
     def size(self):
@@ -166,10 +206,27 @@ class Widget:
 
     def maybe_update(self, values: dict, now: float) -> bool:
         """Refresh the value if the interval elapsed. True = the widget must be repainted."""
+        changed = False
+        if self.show_if:
+            visible = all((values.get(k[1:]) is None) if k.startswith("!") else (values.get(k) is not None)
+                          for k in self.show_if)
+            changed, self.visible = visible != self.visible, visible
+            if not visible:
+                return changed  # hidden: its values may not exist at all
         if now - self._last_update >= self.interval - 0.05:
             self._last_update = now
-            return self.update(values)
-        return False
+            changed |= self.update(values)
+            # None of its values yet (a background check has not answered): try again next tick
+            # instead of waiting a whole interval
+            if self._keys is None:
+                self._keys = self.keys() - {"now"}
+            if self._keys and all(values.get(k) is None for k in self._keys):
+                self._last_update = -math.inf
+        return changed
+
+    def paint(self, canvas: Image.Image):
+        if self.visible:
+            self.draw(canvas)
 
     def update(self, values: dict) -> bool:
         return False
@@ -203,6 +260,13 @@ class TextWidget(Widget):
         self.baseline = int(spec["baseline"]) - self.box[1] if "baseline" in spec else None
         if not self.dynamic:
             self.state = self.template
+
+    def keys(self):
+        keys = super().keys()
+        for _, field, _, _ in string.Formatter().parse(self.template):
+            if field:
+                keys.add(re.split(r"[.\[]", field, maxsplit=1)[0])
+        return keys
 
     def update(self, values):
         try:
@@ -363,6 +427,219 @@ class GraphWidget(Widget):
                    stroke_width=2, stroke_fill=outline)
 
 
+def _supersampled(canvas: Image.Image, paint, scale: int = 3):
+    """Draw with `paint(draw, scale)` on a transparent layer `scale` times larger, then shrink it onto
+    the canvas: smooth circles and arcs (Pillow draws them without anti-aliasing)."""
+    w, h = canvas.size
+    layer = Image.new("RGBA", (w * scale, h * scale), (0, 0, 0, 0))
+    paint(ImageDraw.Draw(layer), scale)
+    layer = layer.resize((w, h), Image.LANCZOS)
+    canvas.paste(layer, (0, 0), layer)
+
+
+class GaugeWidget(Widget):
+    """Arc gauge. Angles in degrees, clockwise from 3 o'clock (default 135-405: open at the bottom).
+
+    {type: gauge, value: cpu_temp, min: 30, max: 90, pos: [x, y], size: [120, 120], width: 12,
+     color: "#fa8c32", background: "#1f2a36", thresholds: [[70, "#f85149"]]}
+    """
+
+    def __init__(self, spec, theme):
+        super().__init__(spec, theme)
+        self.key = spec["value"]
+        self.min = float(spec.get("min", 0))
+        self.max = float(spec.get("max", 100))
+        self.start = float(spec.get("start", 135))
+        self.end = float(spec.get("end", 405))
+        self.width = int(spec.get("width", 10))
+        self.color = parse_color(spec.get("color"))
+        self.background = parse_color(spec["background"]) if "background" in spec else None
+        self.thresholds = parse_thresholds(spec.get("thresholds"))
+        self.state = None
+
+    def update(self, values):
+        v = values.get(self.key)
+        frac = 0.0 if v is None else max(0.0, min(1.0, (float(v) - self.min) / (self.max - self.min)))
+        state = (round(frac * (self.end - self.start)), threshold_color(self.color, self.thresholds, v))
+        changed = state != self.state
+        self.state = state
+        return changed
+
+    def draw(self, canvas):
+        sweep, color = self.state or (0, self.color)
+
+        def paint(d, k):
+            w, h = canvas.size
+            side = min(w, h) * k
+            x0, y0 = (w * k - side) // 2, (h * k - side) // 2
+            box = (x0, y0, x0 + side - 1, y0 + side - 1)
+            if self.background:
+                d.arc(box, self.start, self.end, fill=self.background, width=self.width * k)
+            if sweep > 0:
+                d.arc(box, self.start, self.start + sweep, fill=color, width=self.width * k)
+
+        _supersampled(canvas, paint)
+
+
+class AnalogClockWidget(Widget):
+    """Analog clock face with hour and minute hands (and seconds with `seconds: true`)."""
+
+    def __init__(self, spec, theme):
+        super().__init__(spec, theme)
+        self.key = spec.get("value", "now")
+        self.seconds = bool(spec.get("seconds", False))
+        self.face = parse_color(spec["face"]) if "face" in spec else None
+        self.rim = parse_color(spec["rim"]) if "rim" in spec else None
+        self.ticks = parse_color(spec.get("ticks", "#7d8b99"))
+        self.hour_color = parse_color(spec.get("hour_color", "#e6edf3"))
+        self.minute_color = parse_color(spec.get("minute_color", "#e6edf3"))
+        self.second_color = parse_color(spec.get("second_color", "#f85149"))
+
+    def keys(self):
+        return super().keys() | {self.key}
+
+    def update(self, values):
+        now = values.get(self.key)
+        state = (now.hour % 12, now.minute, now.second if self.seconds else None) if now else None
+        changed = state != self.state
+        self.state = state
+        return changed
+
+    def draw(self, canvas):
+        if not self.state:
+            return
+        hour, minute, second = self.state
+
+        def paint(d, k):
+            w, h = canvas.size
+            r = min(w, h) * k / 2 - k
+            cx, cy = w * k / 2, h * k / 2
+
+            def point(angle, length):
+                a = math.radians(angle - 90)
+                return cx + math.cos(a) * length, cy + math.sin(a) * length
+
+            if self.face or self.rim:
+                d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=self.face, outline=self.rim, width=2 * k)
+            for i in range(60):
+                major = i % 5 == 0
+                if not major and r < 40 * k:
+                    continue
+                inner = r * (0.82 if major else 0.9)
+                d.line((point(i * 6, inner), point(i * 6, r * 0.95)), fill=self.ticks, width=(3 if major else 1) * k)
+            hour_angle = (hour + minute / 60) * 30
+            d.line(((cx, cy), point(hour_angle, r * 0.5)), fill=self.hour_color, width=round(r * 0.07))
+            d.line(((cx, cy), point(minute * 6, r * 0.78)), fill=self.minute_color, width=round(r * 0.045))
+            if second is not None:
+                d.line(((cx, cy), point(second * 6, r * 0.85)), fill=self.second_color, width=k)
+            dot = r * 0.06
+            d.ellipse((cx - dot, cy - dot, cx + dot, cy + dot), fill=self.second_color if second is not None
+                      else self.minute_color)
+
+        _supersampled(canvas, paint)
+
+
+class WeatherIconWidget(Widget):
+    """Weather symbol drawn from an OpenWeatherMap-style icon code ("01d" sun, "02n" moon with a cloud,
+    "03"/"04" clouds, "09"/"10" rain, "11" storm, "13" snow, "50" fog).
+
+    {type: weather_icon, value: weather_icon, pos: [x, y], size: [96, 96]}
+    """
+
+    SUN, MOON = (255, 201, 64), (216, 222, 233)
+    CLOUD, DARK_CLOUD = (201, 212, 223), (135, 150, 165)
+    RAIN, SNOW, BOLT = (79, 179, 255), (230, 242, 255), (255, 209, 102)
+
+    def __init__(self, spec, theme):
+        super().__init__(spec, theme)
+        self.key = spec["value"]
+
+    def update(self, values):
+        state = str(values.get(self.key) or "")
+        changed = state != self.state
+        self.state = state
+        return changed
+
+    def draw(self, canvas):
+        code = self.state or ""
+        kind, night = code[:2], code.endswith("n")
+        if not kind:
+            return
+
+        def paint(d, k):
+            w, h = canvas.size
+            side = min(w, h) * k
+            ox, oy = (w * k - side) / 2, (h * k - side) / 2
+
+            def P(x, y):  # unit square -> pixels
+                return ox + x * side, oy + y * side
+
+            def circle(x, y, r, fill):
+                (x0, y0), (x1, y1) = P(x - r, y - r), P(x + r, y + r)
+                d.ellipse((x0, y0, x1, y1), fill=fill)
+
+            def sun(x, y, r):
+                if night:
+                    circle(x, y, r, self.MOON)
+                    circle(x + r * 0.45, y - r * 0.35, r * 0.85, (0, 0, 0, 0))  # crescent: cut with transparency
+                    return
+                for i in range(8):
+                    a = math.radians(i * 45)
+                    d.line((P(x + math.cos(a) * r * 1.3, y + math.sin(a) * r * 1.3),
+                            P(x + math.cos(a) * r * 1.75, y + math.sin(a) * r * 1.75)),
+                           fill=self.SUN, width=max(1, round(side * 0.045)))
+                circle(x, y, r, self.SUN)
+
+            def cloud(x, y, scale, fill):
+                # x, y = centre of the flat bottom; three bumps and a base
+                s = scale
+                circle(x - 0.17 * s, y - 0.1 * s, 0.13 * s, fill)
+                circle(x + 0.02 * s, y - 0.2 * s, 0.19 * s, fill)
+                circle(x + 0.2 * s, y - 0.09 * s, 0.12 * s, fill)
+                (x0, y0), (x1, y1) = P(x - 0.3 * s, y - 0.1 * s), P(x + 0.32 * s, y + 0.03 * s)
+                d.rounded_rectangle((x0, y0, x1, y1), radius=(y1 - y0) / 2, fill=fill)
+
+            def drops(color, snow=False):
+                for i, x in enumerate((0.36, 0.52, 0.68)):
+                    y = 0.74 + (0.06 if i == 1 else 0)
+                    if snow:
+                        circle(x, y + 0.04, 0.045, color)
+                    else:
+                        d.line((P(x + 0.03, y - 0.02), P(x - 0.03, y + 0.11)), fill=color,
+                               width=max(1, round(side * 0.04)))
+
+            if kind == "01":
+                sun(0.5, 0.5, 0.2)
+            elif kind == "02":
+                sun(0.38, 0.38, 0.15)
+                cloud(0.55, 0.74, 1.0, self.CLOUD)
+            elif kind == "03":
+                cloud(0.5, 0.68, 1.15, self.CLOUD)
+            elif kind == "04":
+                cloud(0.62, 0.5, 0.85, self.DARK_CLOUD)
+                cloud(0.45, 0.7, 1.05, self.CLOUD)
+            elif kind in ("09", "10"):
+                if kind == "10":
+                    sun(0.36, 0.3, 0.13)
+                cloud(0.52, 0.6, 1.05, self.CLOUD if kind == "10" else self.DARK_CLOUD)
+                drops(self.RAIN)
+            elif kind == "11":
+                cloud(0.52, 0.58, 1.05, self.DARK_CLOUD)
+                d.polygon([P(0.54, 0.6), P(0.42, 0.8), P(0.51, 0.8), P(0.45, 0.96), P(0.64, 0.73),
+                           P(0.54, 0.73), P(0.6, 0.6)], fill=self.BOLT)
+            elif kind == "13":
+                cloud(0.52, 0.6, 1.05, self.CLOUD)
+                drops(self.SNOW, snow=True)
+            elif kind == "50":
+                for i, (x0, x1) in enumerate(((0.2, 0.8), (0.14, 0.7), (0.26, 0.86), (0.18, 0.74))):
+                    y = 0.32 + i * 0.13
+                    d.line((P(x0, y), P(x1, y)), fill=self.CLOUD, width=max(1, round(side * 0.05)))
+            else:
+                cloud(0.5, 0.68, 1.15, self.CLOUD)
+
+        _supersampled(canvas, paint)
+
+
 class RectWidget(Widget):
     dynamic = False
 
@@ -391,7 +668,8 @@ class ImageWidget(Widget):
         canvas.paste(self.image, (0, 0), self.image)
 
 
-WIDGETS = {"text": TextWidget, "bar": BarWidget, "graph": GraphWidget, "rect": RectWidget, "image": ImageWidget}
+WIDGETS = {"text": TextWidget, "bar": BarWidget, "graph": GraphWidget, "rect": RectWidget, "image": ImageWidget,
+           "gauge": GaugeWidget, "analog_clock": AnalogClockWidget, "weather_icon": WeatherIconWidget}
 
 
 # --- theme ------------------------------------------------------------------------
@@ -423,7 +701,7 @@ class Theme:
             if cls is None:
                 raise ValueError(f"unknown widget type: {spec.get('type')}")
             widget = cls(spec, self)
-            if widget.dynamic:
+            if widget.dynamic or widget.show_if:
                 self.widgets.append(widget)
             else:
                 self._paint(self.base, widget)  # static: bake into the base image once
@@ -433,8 +711,13 @@ class Theme:
         if widget.size[0] <= 0 or widget.size[1] <= 0:
             return
         region = frame.crop(widget.box)
-        widget.draw(region)
+        widget.paint(region)
         frame.paste(region, widget.box[:2])
+
+    @property
+    def keys(self) -> set:
+        """Value names used by the dynamic widgets."""
+        return set().union(*(w.keys() for w in self.widgets)) if self.widgets else set()
 
 
 class Renderer:
@@ -446,16 +729,21 @@ class Renderer:
         self.frame = None
         self.sent = None      # None = screen content unknown, next changes() sends the full frame
         self._dirty = []      # [(box, previous pixels)] from the last render()
-        # Widgets whose boxes overlap must be repainted together (repaint starts from the base)
+        # Widgets whose boxes overlap (directly or through others) must be repainted together:
+        # repainting starts from the base image, which would erase the part of a neighbour it covers
         ws = theme.widgets
-        self._overlaps = {
-            id(a): [b for b in ws if b is not a and a.box[0] < b.box[2] and b.box[0] < a.box[2]
-                    and a.box[1] < b.box[3] and b.box[1] < a.box[3]]
-            for a in ws
-        }
+        group = {id(w): {id(w)} for w in ws}
+        for i, a in enumerate(ws):
+            for b in ws[i + 1:]:
+                if a.box[0] < b.box[2] and b.box[0] < a.box[2] and a.box[1] < b.box[3] and b.box[1] < a.box[3]:
+                    merged = group[id(a)] | group[id(b)]
+                    for wid in merged:
+                        group[wid] = merged
+        self._overlaps = group
 
     def render(self, values: dict, now: Optional[float] = None) -> Image.Image:
         now = time.monotonic() if now is None else now
+        values = Values(values)
         if self.frame is None:
             self.frame = self.theme.base.copy()
             for widget in self.theme.widgets:
@@ -466,15 +754,16 @@ class Renderer:
 
         changed = {id(w) for w in self.theme.widgets if w.maybe_update(values, now)}
         for wid in list(changed):
-            changed.update(id(o) for o in self._overlaps[wid])
-        self._dirty = []
-        for widget in self.theme.widgets:
-            if id(widget) in changed and widget.size[0] > 0 and widget.size[1] > 0:
-                previous = self.frame.crop(widget.box)
-                region = self.theme.base.crop(widget.box)
-                widget.draw(region)
-                self.frame.paste(region, widget.box[:2])
-                self._dirty.append((widget.box, previous))
+            changed |= self._overlaps[wid]
+        todo = [w for w in self.theme.widgets if id(w) in changed and w.size[0] > 0 and w.size[1] > 0]
+        # Clear all boxes first, then draw in theme order, so overlapping widgets stack as on the first frame
+        self._dirty = [(w.box, self.frame.crop(w.box)) for w in todo]
+        for widget in todo:
+            self.frame.paste(self.theme.base.crop(widget.box), widget.box[:2])
+        for widget in todo:
+            region = self.frame.crop(widget.box)
+            widget.paint(region)
+            self.frame.paste(region, widget.box[:2])
         return self.frame
 
     def changes(self, frame: Image.Image) -> Iterator:
