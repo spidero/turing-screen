@@ -65,11 +65,18 @@ jobs:
           provenance: false
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,scope=${{ matrix.arch }},mode=max
-      - name: Smoke test (render a frame without a screen)
+      - name: Smoke test (render every theme without a screen, HTTPS from the container)
         if: github.event_name != 'pull_request'
         run: |
-          docker run --rm --read-only --tmpfs /out --user 65534 \
-            "$IMAGE:build-${{ github.sha }}-${{ matrix.arch }}" --simulate /out/frame.png --seconds 1
+          img="$IMAGE:build-${{ github.sha }}-${{ matrix.arch }}"
+          printf 'weather: {provider: open-meteo, latitude: 52.23, longitude: 21.01}\n' > "$RUNNER_TEMP/ci.yaml"
+          for theme in $(docker run --rm "$img" --list-themes); do
+            echo "theme $theme"
+            docker run --rm --read-only --tmpfs /out --user 65534 -v "$RUNNER_TEMP/ci.yaml:/ci.yaml:ro" \
+              "$img" -c /ci.yaml -t "$theme" --simulate /out/frame.png --seconds 1
+          done
+          docker run --rm --user 65534 --entrypoint python3 "$img" -c \
+            "import json, urllib.request; print(urllib.request.urlopen('https://api.github.com', timeout=20).status)"
 
   manifest:
     needs: image

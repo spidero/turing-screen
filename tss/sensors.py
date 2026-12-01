@@ -1,11 +1,15 @@
 """System data collected once per tick and exposed to themes as a flat dict of values."""
 
 import datetime as dt
+import os
+import re
 import socket
 import time
-from typing import Optional
+from typing import Iterable, Optional
 
 import psutil
+
+from . import sysinfo
 
 
 def local_ip() -> Optional[str]:
@@ -29,9 +33,44 @@ def default_interface() -> Optional[str]:
     return None
 
 
+# Optional groups of values: computed only when the theme uses a value whose name matches
+GROUPS = {
+    "cores": r"core\d|cores_",
+    "procs": r"proc\d|procs_",
+    "thermal": r"temp\d|temps_|temp_headroom|trip_|cpu_freq_max|cpu_freq_cap|cpu_freq_percent|fan_|"
+               r"undervoltage|throttl",
+    "disks": r"disk\d|disks_",
+    "drives": r"drive",
+    "raid": r"raid",
+    "zfs": r"zpool",
+    "ifaces": r"if\d|ifaces_",
+    "tcp": r"tcp_",
+    "host": r"os_name|kernel|arch|failed_|reboot_required|users",
+    "ping": r"ping",
+    "services": r"svc\d|services_",
+    "dns": r"dns_",
+    "public_ip": r"public_ip",
+    "weather": r"weather_|fc\d",
+}
+
+DEFAULT_PING = [{"name": "gateway", "host": "gateway"}, {"name": "1.1.1.1", "host": "1.1.1.1"},
+                {"name": "8.8.8.8", "host": "8.8.8.8"}]
+
+
+def wanted_groups(keys: Optional[Iterable[str]]) -> set:
+    """Groups needed for the given value names; None = all groups."""
+    if keys is None:
+        return set(GROUPS)
+    keys = list(keys)
+    return {name for name, pattern in GROUPS.items() if any(re.match(pattern, k) for k in keys)}
+
+
 class Sensors:
     def __init__(self, net_interface: str = "auto", disk_path: str = "/", temp_sensor: str = "auto",
-                 io_device: str = "auto"):
+                 io_device: str = "auto", options: Optional[dict] = None, keys: Optional[Iterable[str]] = None):
+        options = options or {}
+        self.options = options
+        self.groups = wanted_groups(keys)
         self.net_interface = default_interface() if net_interface == "auto" else net_interface
         self.disk_path = disk_path
         self.temp_sensor = temp_sensor
@@ -43,7 +82,60 @@ class Sensors:
         self.io_device = self._device_of(disk_path) if io_device == "auto" else io_device
         self._io_prev = None
         self._cpu_prev = None
+        self._temp_range = (None, None)
         psutil.cpu_percent(None)  # first call only primes the counter
+        self._setup_groups(options, disk_path)
+
+    def _setup_groups(self, options: dict, disk_path: str):
+        g = self.groups
+        root = options.get("host_root", "auto")
+        if root == "auto":
+            root = disk_path if disk_path != "/" and os.path.isfile(os.path.join(disk_path, "etc/os-release")) else "/"
+        self.host_root = root
+        if "cores" in g:
+            psutil.cpu_percent(None, percpu=True)
+        self._top = sysinfo.ProcessTop(int(options.get("processes", 8))) if "procs" in g else None
+        mounts = options.get("disks", "auto")
+        if "disks" in g:
+            if mounts == "auto":
+                self._mounts = sysinfo.find_mounts(root)
+            else:
+                self._mounts = [(m["path"], m.get("name", m["path"])) if isinstance(m, dict) else (str(m), str(m))
+                                for m in mounts]
+        ifaces = options.get("interfaces", "auto")
+        if "ifaces" in g:
+            self._ifaces = sysinfo.list_interfaces() if ifaces == "auto" else list(ifaces)
+        self._drive_prev, self._if_prev = {}, {}
+        self.probes = []
+        if "ping" in g:
+            from .probes import PingProbe
+            ping = options.get("ping") or {}
+            self.probes.append(PingProbe(ping.get("targets") or DEFAULT_PING, ping.get("interval", 5),
+                                         ping.get("method", "auto"), ping.get("port", 80),
+                                         ping.get("timeout", 1.0)).start())
+        if "services" in g and options.get("services"):
+            from .probes import ServiceProbe
+            self.probes.append(ServiceProbe(options["services"], options.get("services_interval", 30)).start())
+        if "dns" in g:
+            from .dnsfilter import DnsFilterProbe
+            dns = dict(options.get("dns_filter") or {})
+            kind = dns.pop("type", "pihole")
+            self.probes.append(DnsFilterProbe(kind, **dns).start())
+        if "weather" in g:
+            from .weather import WeatherProbe
+            weather = dict(options.get("weather") or {})
+            if not weather:
+                raise SystemExit("the theme shows weather: set `weather:` in config.yaml (see README)")
+            weather.setdefault("language", options.get("language", "pl"))
+            self.probes.append(WeatherProbe(**weather).start())
+        if "public_ip" in g and (options.get("public_ip") or {}).get("url"):
+            from .probes import PublicIpProbe
+            pub = options["public_ip"]
+            self.probes.append(PublicIpProbe(pub["url"], pub.get("interval", 600)).start())
+
+    def close(self):
+        for probe in self.probes:
+            probe.stop()
 
     def _temperatures(self) -> dict:
         try:
@@ -187,4 +279,46 @@ class Sensors:
         # Disk I/O (the usual bottleneck of SD-card boards)
         v.update(self._io(now))
         v["cpu_iowait"] = self._iowait()
+
+        # Session minimum / maximum of the CPU temperature
+        lo, hi = self._temp_range
+        t = v["cpu_temp"]
+        if t is not None:
+            lo, hi = min(lo, t) if lo is not None else t, max(hi, t) if hi is not None else t
+            self._temp_range = (lo, hi)
+        v["cpu_temp_min"], v["cpu_temp_max"] = lo, hi
+
+        swap = psutil.swap_memory()
+        v.update(swap_total=swap.total, swap_used=swap.used, swap_percent=swap.percent)
+        self._optional(now, v)
         return v
+
+    def _optional(self, now: float, v: dict):
+        g = self.groups
+        if "cores" in g:
+            v.update(sysinfo.cores())
+        if self._top is not None:
+            v.update(self._top.read())
+        if "thermal" in g:
+            v.update(self._cached("thermal", 2.0, sysinfo.thermal))
+            fmax, trip = v.get("cpu_freq_max"), v.get("trip_passive")
+            v["cpu_freq_percent"] = 100.0 * v["cpu_freq"] / fmax if fmax and v["cpu_freq"] else None
+            v["temp_headroom"] = trip - v["cpu_temp"] if trip and v["cpu_temp"] is not None else None
+        if "disks" in g:
+            v.update(self._cached("disks", 10.0, lambda: sysinfo.mounts_usage(self._mounts)))
+        if "drives" in g:
+            v.update(sysinfo.drives(self._drive_prev, now))
+        if "raid" in g:
+            v.update(self._cached("raid", 5.0, sysinfo.raid))
+        if "zfs" in g:
+            v.update(self._cached("zfs", 10.0, sysinfo.zfs))
+        if "ifaces" in g:
+            v.update(sysinfo.interfaces(self._ifaces, self._if_prev, now))
+        if "tcp" in g:
+            v["tcp_established"] = sysinfo.tcp_established()
+        if "host" in g:
+            v.update(self._cached("host", 60.0, lambda: sysinfo.host_state(self.host_root)))
+        if "public_ip" in g:
+            v.setdefault("public_ip", None)
+        for probe in self.probes:
+            v.update(probe.values())

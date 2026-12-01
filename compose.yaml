@@ -10,6 +10,7 @@ services:
     container_name: turing-screen
     restart: unless-stopped
     network_mode: host            # host interfaces (wlan0 rates, IP) and host name
+    # pid: host                   # uncomment for the htop-retro theme: list host processes, not only this one
     devices:
       - "${TSS_DEVICE:-/dev/ttyACM0}:/dev/ttyACM0"
     group_add:

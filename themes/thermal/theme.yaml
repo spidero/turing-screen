@@ -1,0 +1,93 @@
+# Thermal - is the board overheating? Large CPU temperature gauge, 10-minute history (at refresh 10 s),
+# all thermal zones, throttling state (frequency capped by the kernel, Raspberry Pi under-voltage),
+# CPU frequency against its maximum and the fan, if there is one.
+#
+# Gauge colours: green < 60 C, yellow 60-70, orange 70-80, red from 80 C (most SBCs throttle at 80-85 C).
+name: Thermal
+orientation: landscape
+size: [480, 320]
+background: "#0b0f14"
+
+defaults:
+  font: RobotoMono-Bold.ttf
+  font_size: 13
+  color: "#e6edf3"
+
+widgets:
+  # --- static frames and labels --------------------------------------------------
+  - {type: rect, pos: [232, 40], size: [236, 122], outline: "#1f2a36", radius: 8}
+  - {type: rect, pos: [232, 168], size: [236, 74], outline: "#1f2a36", radius: 8}
+  - {type: rect, pos: [12, 250], size: [456, 60], outline: "#1f2a36", radius: 8}
+  - {type: text, text: "TEMPERATURE", pos: [242, 46], size: [120, 14], font_size: 10, color: "#7d8b99"}
+  - {type: text, text: "CPU", pos: [16, 166], size: [200, 18], font_size: 14, color: "#7d8b99", align: center}
+  - {type: text, text: "LOAD", pos: [24, 258], baseline: 270, size: [60, 14], font_size: 10, color: "#7d8b99"}
+  - {type: text, text: "FREQ MHz", pos: [176, 258], baseline: 270, size: [70, 14], font_size: 10, color: "#7d8b99"}
+  - {type: text, text: "FAN", pos: [328, 258], baseline: 270, size: [60, 14], font_size: 10, color: "#7d8b99"}
+
+  # --- top bar --------------------------------------------------------------------
+  - {type: text, text: "{hostname}", pos: [16, 10], size: [170, 20], font_size: 15, interval: 60}
+  - {type: text, text: "{now:%H:%M}", pos: [190, 10], size: [100, 20], font_size: 15, color: "#7d8b99", align: center}
+  - {type: text, text: "{throttle_status}", pos: [300, 10], size: [164, 20], font_size: 15, align: right,
+     color: "#56d364", color_by: throttled, thresholds: [[1, "#f85149"]], interval: 2}
+
+  # --- gauge ----------------------------------------------------------------------
+  - {type: gauge, value: cpu_temp, min: 30, max: 90, pos: [16, 40], size: [200, 200], width: 16,
+     color: "#56d364", background: "#1f2a36", interval: 2,
+     thresholds: [[60, "#ffd166"], [70, "#fa8c32"], [80, "#f85149"]]}
+  - {type: text, text: "{cpu_temp:.1f}°", pos: [16, 112], size: [200, 52], font: Roboto-Bold.ttf, font_size: 46,
+     align: center, color: "#56d364", color_by: cpu_temp, interval: 2,
+     thresholds: [[60, "#ffd166"], [70, "#fa8c32"], [80, "#f85149"]]}
+  - {type: text, text: "min {cpu_temp_min:.0f}  max {cpu_temp_max:.0f}", pos: [16, 196], size: [200, 16],
+     font_size: 12, color: "#7d8b99", align: center, interval: 2}
+  - {type: text, text: "limit {trip_passive:.0f}°C", pos: [16, 220], size: [200, 16], font_size: 12,
+     color: "#7d8b99", align: center, show_if: trip_passive, interval: 30}
+
+  # --- temperature history (60 points = 10 min at refresh 10 s) --------------------
+  - type: graph
+    value: cpu_temp
+    pos: [242, 64]
+    size: [216, 90]
+    min: 30
+    max: 90
+    autoscale: true
+    history: 60
+    color: "#fa8c32"
+    fill: "#2a1b10"
+    axis: {color: "#56636f", font_size: 9, label: "{:.0f}°", grid: "#1f2a36"}
+  - {type: text, text: "{temp_headroom:.0f}° to limit", pos: [330, 45], size: [128, 14], font_size: 10,
+     color: "#7d8b99", align: right, show_if: temp_headroom, color_by: temp_headroom,
+     thresholds: [[-100, "#f85149"], [10, "#ffd166"], [20, "#7d8b99"]], interval: 2}
+
+  # --- thermal zones (up to 6) ----------------------------------------------------------
+  - {type: text, text: "{temp0_name}", pos: [244, 176], baseline: 189, size: [104, 18], color: "#7d8b99", show_if: temp0_name, interval: 2}
+  - {type: text, text: "{temp0_value:.0f}°C", pos: [244, 176], baseline: 189, size: [100, 18], align: right, show_if: temp0_name,
+     color_by: temp0_value, thresholds: [[70, "#fa8c32"], [80, "#f85149"]], interval: 2}
+  - {type: text, text: "{temp1_name}", pos: [358, 176], baseline: 189, size: [104, 18], color: "#7d8b99", show_if: temp1_name, interval: 2}
+  - {type: text, text: "{temp1_value:.0f}°C", pos: [358, 176], baseline: 189, size: [100, 18], align: right, show_if: temp1_name,
+     color_by: temp1_value, thresholds: [[70, "#fa8c32"], [80, "#f85149"]], interval: 2}
+  - {type: text, text: "{temp2_name}", pos: [244, 197], baseline: 210, size: [104, 18], color: "#7d8b99", show_if: temp2_name, interval: 2}
+  - {type: text, text: "{temp2_value:.0f}°C", pos: [244, 197], baseline: 210, size: [100, 18], align: right, show_if: temp2_name,
+     color_by: temp2_value, thresholds: [[70, "#fa8c32"], [80, "#f85149"]], interval: 2}
+  - {type: text, text: "{temp3_name}", pos: [358, 197], baseline: 210, size: [104, 18], color: "#7d8b99", show_if: temp3_name, interval: 2}
+  - {type: text, text: "{temp3_value:.0f}°C", pos: [358, 197], baseline: 210, size: [100, 18], align: right, show_if: temp3_name,
+     color_by: temp3_value, thresholds: [[70, "#fa8c32"], [80, "#f85149"]], interval: 2}
+  - {type: text, text: "{temp4_name}", pos: [244, 218], baseline: 231, size: [104, 18], color: "#7d8b99", show_if: temp4_name, interval: 2}
+  - {type: text, text: "{temp4_value:.0f}°C", pos: [244, 218], baseline: 231, size: [100, 18], align: right, show_if: temp4_name,
+     color_by: temp4_value, thresholds: [[70, "#fa8c32"], [80, "#f85149"]], interval: 2}
+  - {type: text, text: "{temp5_name}", pos: [358, 218], baseline: 231, size: [104, 18], color: "#7d8b99", show_if: temp5_name, interval: 2}
+  - {type: text, text: "{temp5_value:.0f}°C", pos: [358, 218], baseline: 231, size: [100, 18], align: right, show_if: temp5_name,
+     color_by: temp5_value, thresholds: [[70, "#fa8c32"], [80, "#f85149"]], interval: 2}
+
+  # --- bottom: load, frequency, fan ---------------------------------------------------
+  - {type: text, text: "{cpu_percent:.0f}%  {load1:.2f}", pos: [24, 256], baseline: 270, size: [136, 18], align: right}
+  - {type: bar, value: cpu_percent, pos: [24, 284], size: [136, 8], color: "#fa8c32", background: "#1f2a36",
+     thresholds: [[85, "#f85149"]]}
+  - {type: text, text: "{cpu_freq:.0f}/{cpu_freq_max:.0f}", pos: [176, 256], baseline: 270, size: [136, 18], align: right, interval: 2}
+  - {type: bar, value: cpu_freq_percent, pos: [176, 284], size: [136, 8], color: "#4fb3ff", background: "#1f2a36",
+     interval: 2}
+  - {type: text, text: "{fan_rpm:.0f} rpm", pos: [328, 256], baseline: 270, size: [128, 18], align: right, show_if: fan_rpm, interval: 2}
+  - {type: text, text: "{fan_level:.0f}%", pos: [328, 256], baseline: 270, size: [128, 18], align: right,
+     show_if: [fan_level, "!fan_rpm"], interval: 2}
+  - {type: text, text: "none", pos: [328, 256], baseline: 270, size: [128, 18], align: right, color: "#56636f",
+     show_if: ["!fan_rpm", "!fan_level"], interval: 30}
+  - {type: bar, value: fan_level, pos: [328, 284], size: [128, 8], color: "#38c8d7", background: "#1f2a36", interval: 2}

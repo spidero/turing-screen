@@ -1,0 +1,80 @@
+# Network - latency to the gateway and the internet (graph, loss, average) and traffic of every interface,
+# VPNs (WireGuard, Tailscale) included.
+# Ping targets in config.yaml (default: gateway, 1.1.1.1, 8.8.8.8):
+#   ping: {targets: [{name: gateway, host: gateway}, {name: cloudflare, host: 1.1.1.1}], interval: 5}
+# Without permission for ICMP sockets (net.ipv4.ping_group_range) the latency is the TCP connect time
+# (port 80 by default, per target `port:`). Public IP is off unless public_ip.url is set.
+name: Network
+orientation: landscape
+size: [480, 320]
+background: "#0b0f14"
+
+defaults:
+  font: RobotoMono-Bold.ttf
+  font_size: 13
+  color: "#e6edf3"
+
+widgets:
+  # --- frames and labels -------------------------------------------------------------
+  - {type: rect, pos: [12, 36], size: [456, 146], outline: "#1f2a36", radius: 8}
+  - {type: rect, pos: [12, 188], size: [456, 122], outline: "#1f2a36", radius: 8}
+  - {type: text, text: "LATENCY", pos: [22, 42], size: [70, 14], font_size: 10, color: "#7d8b99"}
+  - {type: text, text: "ms", pos: [396, 42], size: [62, 14], font_size: 10, color: "#7d8b99", align: right}
+  - {type: text, text: "INTERFACE", pos: [22, 195], size: [100, 14], font_size: 10, color: "#7d8b99"}
+  - {type: text, text: "ADDRESS", pos: [132, 195], size: [100, 14], font_size: 10, color: "#7d8b99"}
+  - {type: text, text: "DOWN", pos: [262, 195], size: [94, 14], font_size: 10, color: "#4fb3ff", align: right}
+  - {type: text, text: "UP", pos: [364, 195], size: [94, 14], font_size: 10, color: "#c39bff", align: right}
+
+  # --- header ---------------------------------------------------------------------------
+  - {type: text, text: "{hostname}", pos: [14, 8], size: [130, 20], font_size: 16, interval: 60}
+  - {type: text, text: "WAN {public_ip}", pos: [150, 11], size: [190, 16], font_size: 12, color: "#56d364",
+     show_if: public_ip, interval: 60}
+  - {type: text, text: "{tcp_established} tcp", pos: [150, 11], size: [190, 16], font_size: 12, color: "#7d8b99",
+     show_if: "!public_ip", interval: 5}
+  - {type: text, text: "{now:%H:%M}", pos: [366, 8], size: [100, 20], font_size: 16, color: "#7d8b99", align: right}
+  - {type: text, text: "via {ping_method}", pos: [100, 42], size: [120, 14], font_size: 10, color: "#56636f",
+     interval: 60}
+
+  # --- latency graph (60 points = 10 min at refresh 10 s) -------------------------------------
+  - type: graph
+    series:
+      - {value: ping0_ms, color: "#4fb3ff"}
+      - {value: ping1_ms, color: "#c39bff"}
+      - {value: ping2_ms, color: "#ffd166"}
+    pos: [22, 60]
+    size: [270, 114]
+    min: 0
+    max: 20
+    autoscale: true
+    history: 60
+    line_width: 2
+    axis: {color: "#56636f", font_size: 9, label: "{:.0f}", grid: "#1f2a36"}
+
+  - {type: rect, pos: [306, 62], size: [10, 10], fill: "#4fb3ff", show_if: ping0_name}
+  - {type: text, text: "{ping0_name}", pos: [322, 58], size: [80, 18], baseline: 72, color: "#4fb3ff", show_if: ping0_name, interval: 60}
+  - {type: text, text: "{ping0_ms:.1f}", pos: [396, 58], size: [62, 18], baseline: 72, align: right, show_if: ping0_name, color_by: ping0_fail, thresholds: [[1, "#f85149"]]}
+  - {type: text, text: "avg {ping0_avg:.0f}  loss {ping0_loss:.0f}%", pos: [306, 78], size: [152, 14], font_size: 10, color: "#7d8b99", align: right, show_if: ping0_name, color_by: ping0_loss, thresholds: [[1, "#ffd166"], [10, "#f85149"]]}
+  - {type: rect, pos: [306, 102], size: [10, 10], fill: "#c39bff", show_if: ping1_name}
+  - {type: text, text: "{ping1_name}", pos: [322, 98], size: [80, 18], baseline: 112, color: "#c39bff", show_if: ping1_name, interval: 60}
+  - {type: text, text: "{ping1_ms:.1f}", pos: [396, 98], size: [62, 18], baseline: 112, align: right, show_if: ping1_name, color_by: ping1_fail, thresholds: [[1, "#f85149"]]}
+  - {type: text, text: "avg {ping1_avg:.0f}  loss {ping1_loss:.0f}%", pos: [306, 118], size: [152, 14], font_size: 10, color: "#7d8b99", align: right, show_if: ping1_name, color_by: ping1_loss, thresholds: [[1, "#ffd166"], [10, "#f85149"]]}
+  - {type: rect, pos: [306, 142], size: [10, 10], fill: "#ffd166", show_if: ping2_name}
+  - {type: text, text: "{ping2_name}", pos: [322, 138], size: [80, 18], baseline: 152, color: "#ffd166", show_if: ping2_name, interval: 60}
+  - {type: text, text: "{ping2_ms:.1f}", pos: [396, 138], size: [62, 18], baseline: 152, align: right, show_if: ping2_name, color_by: ping2_fail, thresholds: [[1, "#f85149"]]}
+  - {type: text, text: "avg {ping2_avg:.0f}  loss {ping2_loss:.0f}%", pos: [306, 158], size: [152, 14], font_size: 10, color: "#7d8b99", align: right, show_if: ping2_name, color_by: ping2_loss, thresholds: [[1, "#ffd166"], [10, "#f85149"]]}
+  - {type: text, text: "{if0_name}", pos: [22, 214], size: [104, 18], baseline: 228, color: "#f85149", color_by: if0_up_state, thresholds: [[1, "#e6edf3"]], show_if: if0_name, interval: 5}
+  - {type: text, text: "{if0_ip}", pos: [132, 214], size: [126, 18], baseline: 228, font_size: 11, color: "#7d8b99", show_if: if0_name, interval: 10}
+  - {type: text, text: "{if0_down:rate}", pos: [262, 214], size: [94, 18], baseline: 228, color: "#4fb3ff", align: right, show_if: if0_name}
+  - {type: text, text: "{if0_up:rate}", pos: [364, 214], size: [94, 18], baseline: 228, color: "#c39bff", align: right, show_if: if0_name}
+  - {type: text, text: "{if1_name}", pos: [22, 237], size: [104, 18], baseline: 251, color: "#f85149", color_by: if1_up_state, thresholds: [[1, "#e6edf3"]], show_if: if1_name, interval: 5}
+  - {type: text, text: "{if1_ip}", pos: [132, 237], size: [126, 18], baseline: 251, font_size: 11, color: "#7d8b99", show_if: if1_name, interval: 10}
+  - {type: text, text: "{if1_down:rate}", pos: [262, 237], size: [94, 18], baseline: 251, color: "#4fb3ff", align: right, show_if: if1_name}
+  - {type: text, text: "{if1_up:rate}", pos: [364, 237], size: [94, 18], baseline: 251, color: "#c39bff", align: right, show_if: if1_name}
+  - {type: text, text: "{if2_name}", pos: [22, 260], size: [104, 18], baseline: 274, color: "#f85149", color_by: if2_up_state, thresholds: [[1, "#e6edf3"]], show_if: if2_name, interval: 5}
+  - {type: text, text: "{if2_ip}", pos: [132, 260], size: [126, 18], baseline: 274, font_size: 11, color: "#7d8b99", show_if: if2_name, interval: 10}
+  - {type: text, text: "{if2_down:rate}", pos: [262, 260], size: [94, 18], baseline: 274, color: "#4fb3ff", align: right, show_if: if2_name}
+  - {type: text, text: "{if2_up:rate}", pos: [364, 260], size: [94, 18], baseline: 274, color: "#c39bff", align: right, show_if: if2_name}
+  - {type: text, text: "{if3_name}", pos: [22, 283], size: [104, 18], baseline: 297, color: "#f85149", color_by: if3_up_state, thresholds: [[1, "#e6edf3"]], show_if: if3_name, interval: 5}
+  - {type: text, text: "{if3_ip}", pos: [132, 283], size: [126, 18], baseline: 297, font_size: 11, color: "#7d8b99", show_if: if3_name, interval: 10}
+  - {type: text, text: "{if3_down:rate}", pos: [262, 283], size: [94, 18], baseline: 297, color: "#4fb3ff", align: right, show_if: if3_name}
+  - {type: text, text: "{if3_up:rate}", pos: [364, 283], size: [94, 18], baseline: 297, color: "#c39bff", align: right, show_if: if3_name}

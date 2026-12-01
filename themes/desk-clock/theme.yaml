@@ -1,0 +1,40 @@
+# Desk clock - analog and digital clock with the full date and a quiet status line.
+# Pair it with night mode in config.yaml (night: {start: "22:00", end: "07:00", brightness: 1}).
+# With refresh 10 s the clock shows HH:MM; set refresh: 1 and `seconds: true` for a second hand.
+name: Desk clock
+orientation: landscape
+size: [480, 320]
+background: "#090c10"
+
+defaults:
+  font: RobotoMono-Bold.ttf
+  font_size: 14
+  color: "#e6edf3"
+
+widgets:
+  - {type: analog_clock, pos: [14, 30], size: [220, 220], face: "#10161d", rim: "#243140", ticks: "#5d6b79",
+     hour_color: "#e6edf3", minute_color: "#e6edf3", second_color: "#fa8c32"}
+
+  # --- digital time and date -------------------------------------------------------------
+  - {type: text, text: "{now:%H:%M}", pos: [244, 40], size: [228, 90], font: Roboto-Bold.ttf, font_size: 82,
+     align: center}
+  - {type: text, text: "{now:longweekday}", pos: [244, 136], size: [228, 28], font: Roboto-Bold.ttf, font_size: 24,
+     color: "#fa8c32", align: center, interval: 60}
+  - {type: text, text: "{now:longdate}", pos: [244, 168], size: [228, 24], font: Roboto-Bold.ttf, font_size: 19,
+     color: "#7d8b99", align: center, interval: 60}
+
+  # --- status line ------------------------------------------------------------------------
+  - {type: rect, pos: [262, 206], size: [192, 1], fill: "#1f2a36"}
+  - {type: text, text: "TEMP", pos: [250, 216], size: [70, 14], font_size: 10, color: "#5d6b79", align: center}
+  - {type: text, text: "CPU", pos: [324, 216], size: [70, 14], font_size: 10, color: "#5d6b79", align: center}
+  - {type: text, text: "RAM", pos: [398, 216], size: [70, 14], font_size: 10, color: "#5d6b79", align: center}
+  - {type: text, text: "{cpu_temp:.0f}°C", pos: [250, 232], size: [70, 20], font_size: 16, align: center,
+     color_by: cpu_temp, thresholds: [[70, "#f85149"]], interval: 5}
+  - {type: text, text: "{cpu_percent:.0f}%", pos: [324, 232], size: [70, 20], font_size: 16, align: center,
+     color_by: cpu_percent, thresholds: [[85, "#f85149"]]}
+  - {type: text, text: "{mem_percent:.0f}%", pos: [398, 232], size: [70, 20], font_size: 16, align: center,
+     color_by: mem_percent, thresholds: [[90, "#f85149"]], interval: 5}
+
+  # --- footer -------------------------------------------------------------------------------
+  - {type: text, text: "{hostname}  ·  {ip}  ·  up {uptime:dur}", pos: [12, 284], size: [456, 20], font_size: 13,
+     color: "#5d6b79", align: center, interval: 60}

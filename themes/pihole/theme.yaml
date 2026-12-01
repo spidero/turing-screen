@@ -1,0 +1,62 @@
+# Pi-hole / AdGuard Home - DNS ad blocker statistics: queries, blocked, share blocked, clients,
+# queries and blocked per minute (30 minutes of history), blocklist size.
+# Configure in config.yaml:
+#   dns_filter: {type: pihole, url: "http://127.0.0.1", password: "..."}    # Pi-hole v6 (app password works)
+#   dns_filter: {type: pihole5, url: "http://127.0.0.1", password: "<API token>"}
+#   dns_filter: {type: adguard, url: "http://127.0.0.1:3000", username: admin, password: "..."}
+# `password_file: /path` reads the password from a file instead.
+name: Pi-hole
+orientation: landscape
+size: [480, 320]
+background: "#0b0f14"
+
+defaults:
+  font: RobotoMono-Bold.ttf
+  font_size: 13
+  color: "#e6edf3"
+
+widgets:
+  # --- header ---------------------------------------------------------------------------
+  - {type: text, text: "{dns_name}", pos: [14, 8], size: [110, 20], font_size: 16, interval: 60}
+  - {type: text, text: "{dns_status}", pos: [120, 10], size: [120, 18], color: "#56d364", color_by: dns_alert,
+     thresholds: [[1, "#ffd166"], [2, "#f85149"]], interval: 10}
+  - {type: text, text: "{hostname}  {now:%H:%M}", pos: [250, 10], size: [216, 18], color: "#7d8b99", align: right}
+
+  - {type: rect, pos: [12, 38], size: [108, 72], fill: "#0f2233", radius: 8}
+  - {type: text, text: "QUERIES", pos: [22, 46], size: [90, 14], font_size: 10, color: "#4fb3ff"}
+  - {type: text, text: "{dns_queries:,.0f}", pos: [16, 66], size: [100, 34], font: Roboto-Bold.ttf, font_size: 25, align: center, valign: middle, interval: 30}
+  - {type: rect, pos: [128, 38], size: [108, 72], fill: "#2d1416", radius: 8}
+  - {type: text, text: "BLOCKED", pos: [138, 46], size: [90, 14], font_size: 10, color: "#f85149"}
+  - {type: text, text: "{dns_blocked:,.0f}", pos: [132, 66], size: [100, 34], font: Roboto-Bold.ttf, font_size: 25, align: center, valign: middle, interval: 30}
+  - {type: rect, pos: [244, 38], size: [108, 72], fill: "#2d2612", radius: 8}
+  - {type: text, text: "BLOCKED %", pos: [254, 46], size: [90, 14], font_size: 10, color: "#ffd166"}
+  - {type: text, text: "{dns_blocked_percent:.1f}%", pos: [248, 66], size: [100, 34], font: Roboto-Bold.ttf, font_size: 25, align: center, valign: middle, interval: 30}
+  - {type: rect, pos: [360, 38], size: [108, 72], fill: "#132a19", radius: 8}
+  - {type: text, text: "CLIENTS", pos: [370, 46], size: [90, 14], font_size: 10, color: "#56d364"}
+  - {type: text, text: "{dns_clients:.0f}", pos: [364, 66], size: [100, 34], font: Roboto-Bold.ttf, font_size: 25, align: center, valign: middle, interval: 30}
+
+  # --- queries and blocked per minute (60 points x 30 s = 30 minutes) --------------------------
+  - {type: rect, pos: [12, 118], size: [456, 150], outline: "#1f2a36", radius: 8}
+  - {type: text, text: "PER MINUTE", pos: [22, 124], size: [100, 14], font_size: 10, color: "#7d8b99"}
+  - {type: text, text: "queries", pos: [300, 124], size: [70, 14], font_size: 10, color: "#4fb3ff", align: right}
+  - {type: text, text: "blocked", pos: [380, 124], size: [78, 14], font_size: 10, color: "#f85149", align: right}
+  - type: graph
+    series:
+      - {value: dns_qpm, color: "#4fb3ff", fill: "#0f2233"}
+      - {value: dns_bpm, color: "#f85149", fill: "#2d1416"}
+    pos: [22, 142]
+    size: [436, 118]
+    min: 0
+    max: 10
+    autoscale: true
+    history: 60
+    interval: 30
+    axis: {color: "#56636f", font_size: 9, label: "{:.0f}", grid: "#1f2a36"}
+
+  # --- footer --------------------------------------------------------------------------------
+  - {type: text, text: "blocklist {dns_domains:,.0f} domains", pos: [14, 280], size: [250, 18], color: "#7d8b99",
+     interval: 300}
+  - {type: text, text: "cached {dns_cached:,.0f}", pos: [270, 280], size: [196, 18], color: "#7d8b99", align: right,
+     show_if: dns_cached, interval: 30}
+  - {type: text, text: "avg {dns_avg_ms:.1f} ms", pos: [270, 280], size: [196, 18], color: "#7d8b99", align: right,
+     show_if: dns_avg_ms, interval: 30}

@@ -1,0 +1,103 @@
+# htop-retro - a process monitor in the style of a green phosphor terminal: per-core bars like htop,
+# memory and swap, task counts and the busiest processes.
+# In Docker the process list needs `pid: host` in compose.yaml (otherwise it shows only the container).
+name: htop retro
+orientation: landscape
+size: [480, 320]
+background: background.png
+
+defaults:
+  font: RobotoMono-Bold.ttf
+  font_size: 13
+  color: "#39ff7a"
+
+widgets:
+  # --- header -----------------------------------------------------------------------
+  - {type: text, text: "{hostname}", pos: [8, 6], size: [150, 18], color: "#b6ffcc", interval: 60}
+  - {type: text, text: "up {uptime:dur}", pos: [160, 6], size: [170, 18], color: "#22b34f", align: center}
+  - {type: text, text: "{now:%H:%M}", pos: [380, 6], size: [92, 18], color: "#b6ffcc", align: right}
+
+  # --- cores: "0[||||||     23%]", two columns of four ---------------------------------
+  - {type: text, text: "0[", pos: [8, 28], size: [22, 16], color: "#22b34f", show_if: core0_percent}
+  - {type: bar, value: core0_percent, pos: [30, 31], size: [150, 10], color: "#39ff7a", background: "#0c2413",
+     thresholds: [[85, "#ff5f56"]], show_if: core0_percent}
+  - {type: text, text: "{core0_percent:>3.0f}%]", pos: [182, 28], size: [52, 16], show_if: core0_percent}
+  - {type: text, text: "1[", pos: [8, 46], size: [22, 16], color: "#22b34f", show_if: core1_percent}
+  - {type: bar, value: core1_percent, pos: [30, 49], size: [150, 10], color: "#39ff7a", background: "#0c2413",
+     thresholds: [[85, "#ff5f56"]], show_if: core1_percent}
+  - {type: text, text: "{core1_percent:>3.0f}%]", pos: [182, 46], size: [52, 16], show_if: core1_percent}
+  - {type: text, text: "2[", pos: [8, 64], size: [22, 16], color: "#22b34f", show_if: core2_percent}
+  - {type: bar, value: core2_percent, pos: [30, 67], size: [150, 10], color: "#39ff7a", background: "#0c2413",
+     thresholds: [[85, "#ff5f56"]], show_if: core2_percent}
+  - {type: text, text: "{core2_percent:>3.0f}%]", pos: [182, 64], size: [52, 16], show_if: core2_percent}
+  - {type: text, text: "3[", pos: [8, 82], size: [22, 16], color: "#22b34f", show_if: core3_percent}
+  - {type: bar, value: core3_percent, pos: [30, 85], size: [150, 10], color: "#39ff7a", background: "#0c2413",
+     thresholds: [[85, "#ff5f56"]], show_if: core3_percent}
+  - {type: text, text: "{core3_percent:>3.0f}%]", pos: [182, 82], size: [52, 16], show_if: core3_percent}
+  - {type: text, text: "4[", pos: [244, 28], size: [22, 16], color: "#22b34f", show_if: core4_percent}
+  - {type: bar, value: core4_percent, pos: [266, 31], size: [150, 10], color: "#39ff7a", background: "#0c2413",
+     thresholds: [[85, "#ff5f56"]], show_if: core4_percent}
+  - {type: text, text: "{core4_percent:>3.0f}%]", pos: [418, 28], size: [54, 16], show_if: core4_percent}
+  - {type: text, text: "5[", pos: [244, 46], size: [22, 16], color: "#22b34f", show_if: core5_percent}
+  - {type: bar, value: core5_percent, pos: [266, 49], size: [150, 10], color: "#39ff7a", background: "#0c2413",
+     thresholds: [[85, "#ff5f56"]], show_if: core5_percent}
+  - {type: text, text: "{core5_percent:>3.0f}%]", pos: [418, 46], size: [54, 16], show_if: core5_percent}
+  - {type: text, text: "6[", pos: [244, 64], size: [22, 16], color: "#22b34f", show_if: core6_percent}
+  - {type: bar, value: core6_percent, pos: [266, 67], size: [150, 10], color: "#39ff7a", background: "#0c2413",
+     thresholds: [[85, "#ff5f56"]], show_if: core6_percent}
+  - {type: text, text: "{core6_percent:>3.0f}%]", pos: [418, 64], size: [54, 16], show_if: core6_percent}
+  - {type: text, text: "7[", pos: [244, 82], size: [22, 16], color: "#22b34f", show_if: core7_percent}
+  - {type: bar, value: core7_percent, pos: [266, 85], size: [150, 10], color: "#39ff7a", background: "#0c2413",
+     thresholds: [[85, "#ff5f56"]], show_if: core7_percent}
+  - {type: text, text: "{core7_percent:>3.0f}%]", pos: [418, 82], size: [54, 16], show_if: core7_percent}
+  # Boards with up to 4 cores: memory and swap take the free right column
+  - {type: text, text: "Mem[", pos: [244, 28], size: [40, 16], color: "#22b34f", show_if: "!core4_percent"}
+  - {type: bar, value: mem_percent, pos: [284, 31], size: [100, 10], color: "#ffb000", background: "#2a1d00",
+     show_if: "!core4_percent", interval: 5}
+  - {type: text, text: "{mem_used:size}]", pos: [386, 28], size: [86, 16], color: "#ffb000",
+     show_if: "!core4_percent", interval: 5}
+  - {type: text, text: "Swp[", pos: [244, 46], size: [40, 16], color: "#22b34f", show_if: "!core4_percent"}
+  - {type: bar, value: swap_percent, pos: [284, 49], size: [100, 10], color: "#ff5f56", background: "#2a0e0c",
+     show_if: "!core4_percent", interval: 5}
+  - {type: text, text: "{swap_used:size}]", pos: [386, 46], size: [86, 16], color: "#ff5f56",
+     show_if: "!core4_percent", interval: 5}
+  - {type: text, text: "Tmp[", pos: [244, 64], size: [40, 16], color: "#22b34f", show_if: "!core4_percent"}
+  - {type: bar, value: cpu_temp, min: 30, max: 90, pos: [284, 67], size: [100, 10], color: "#39ff7a",
+     background: "#0c2413", thresholds: [[70, "#ffb000"], [80, "#ff5f56"]], show_if: "!core4_percent", interval: 3}
+  - {type: text, text: "{cpu_temp:.0f}°C]", pos: [386, 64], size: [86, 16], show_if: "!core4_percent", interval: 3}
+  - {type: text, text: "Dsk[", pos: [244, 82], size: [40, 16], color: "#22b34f", show_if: "!core4_percent"}
+  - {type: bar, value: disk_percent, pos: [284, 85], size: [100, 10], color: "#39ff7a", background: "#0c2413",
+     thresholds: [[90, "#ff5f56"]], show_if: "!core4_percent", interval: 30}
+  - {type: text, text: "{disk_percent:.0f}%]", pos: [386, 82], size: [86, 16], show_if: "!core4_percent", interval: 30}
+
+  # --- summary ------------------------------------------------------------------------
+  - {type: text, text: "Tasks: {procs_total}, {procs_running} running", pos: [8, 104], size: [232, 16], color: "#b6ffcc"}
+  - {type: text, text: "Load: {load1:.2f} {load5:.2f} {load15:.2f}", pos: [244, 104], size: [228, 16],
+     color: "#b6ffcc", align: right}
+  # 8+ cores: memory goes to its own line
+  - {type: text, text: "Mem {mem_used:size}/{mem_total:size}  Swp {swap_used:size}  {cpu_temp:.0f}°C",
+     pos: [8, 122], size: [464, 16], color: "#ffb000", show_if: core4_percent, interval: 5}
+
+  # --- process table ----------------------------------------------------------------------
+  - {type: rect, pos: [0, 142], size: [480, 17], fill: "#39ff7a"}
+  - {type: text, text: "    PID  CPU%  MEM%    RES  COMMAND", pos: [4, 143], size: [472, 16], color: "#04100a"}
+  - {type: text, text: "{proc0_pid:>7} {proc0_cpu:5.1f} {proc0_mem_percent:5.1f} {proc0_mem:size>6}  {proc0_name}",
+     pos: [4, 162], size: [472, 18], color: "#b6ffcc", show_if: proc0_name}
+  - {type: text, text: "{proc1_pid:>7} {proc1_cpu:5.1f} {proc1_mem_percent:5.1f} {proc1_mem:size>6}  {proc1_name}",
+     pos: [4, 180], size: [472, 18], show_if: proc1_name}
+  - {type: text, text: "{proc2_pid:>7} {proc2_cpu:5.1f} {proc2_mem_percent:5.1f} {proc2_mem:size>6}  {proc2_name}",
+     pos: [4, 198], size: [472, 18], show_if: proc2_name}
+  - {type: text, text: "{proc3_pid:>7} {proc3_cpu:5.1f} {proc3_mem_percent:5.1f} {proc3_mem:size>6}  {proc3_name}",
+     pos: [4, 216], size: [472, 18], show_if: proc3_name}
+  - {type: text, text: "{proc4_pid:>7} {proc4_cpu:5.1f} {proc4_mem_percent:5.1f} {proc4_mem:size>6}  {proc4_name}",
+     pos: [4, 234], size: [472, 18], show_if: proc4_name}
+  - {type: text, text: "{proc5_pid:>7} {proc5_cpu:5.1f} {proc5_mem_percent:5.1f} {proc5_mem:size>6}  {proc5_name}",
+     pos: [4, 252], size: [472, 18], show_if: proc5_name}
+  - {type: text, text: "{proc6_pid:>7} {proc6_cpu:5.1f} {proc6_mem_percent:5.1f} {proc6_mem:size>6}  {proc6_name}",
+     pos: [4, 270], size: [472, 18], show_if: proc6_name}
+
+  # --- footer -------------------------------------------------------------------------------
+  - {type: rect, pos: [0, 298], size: [480, 22], fill: "#0c2413"}
+  - {type: text, text: "{ip}", pos: [8, 301], size: [200, 16], color: "#22b34f", interval: 5}
+  - {type: text, text: "{now:weekday} {now:date}", pos: [250, 301], size: [222, 16], color: "#22b34f", align: right,
+     interval: 60}

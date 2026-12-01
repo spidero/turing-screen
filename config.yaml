@@ -11,3 +11,14 @@ io_device: auto       # block device for disk I/O widgets (e.g. mmcblk0p1) or "a
 reset_on_start: false # hardware reset at start (slower by ~5 s, use if the screen shows garbage)
 on_exit: "off"        # "off" = turn the screen off when stopped, "keep" = leave the last frame
 log_level: info
+
+# --- optional, used only by themes that show these values (see README) ---------------------
+# night: {start: "22:00", end: "07:00", brightness: 1}     # dimmer backlight at night (any theme)
+# weather: {provider: wbieszczady, city: Cisna}             # weather theme; or open-meteo:
+# weather: {provider: open-meteo, latitude: 52.23, longitude: 21.01, name: Warszawa}
+# services: [{name: ssh, port: 22}, {name: web, host: 127.0.0.1, port: 80}]   # homelab theme, up to 6
+# ping: {targets: [{name: gateway, host: gateway}, {name: 1.1.1.1, host: 1.1.1.1}], interval: 5}
+# dns_filter: {type: pihole, url: "http://127.0.0.1", password: ""}            # pihole theme (pihole5, adguard)
+# disks: auto           # mount points for disk0..disk3, or a list: ["/", "/srv"]
+# interfaces: auto      # interfaces for if0..if3, or a list: [eth0, wg0]
+# public_ip: {url: "http://api.ipify.org", interval: 600}  # off by default: asks a third party

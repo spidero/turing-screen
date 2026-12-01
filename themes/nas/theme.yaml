@@ -1,0 +1,83 @@
+# NAS - drives with type, size, model, temperature and read/write rates, Linux software RAID (mdadm)
+# and ZFS pool health, free space of the volumes.
+# Drive temperatures come from the kernel: SATA needs the `drivetemp` module (modprobe drivetemp,
+# add it to /etc/modules), NVMe works out of the box. Nothing needs root; in Docker /sys and /proc
+# of the host are visible as they are.
+name: NAS
+orientation: landscape
+size: [480, 320]
+background: "#0b0f14"
+
+defaults:
+  font: RobotoMono-Bold.ttf
+  font_size: 13
+  color: "#e6edf3"
+
+widgets:
+  # --- frames and labels -------------------------------------------------------------
+  - {type: rect, pos: [12, 36], size: [456, 146], outline: "#1f2a36", radius: 8}
+  - {type: rect, pos: [12, 188], size: [226, 122], outline: "#1f2a36", radius: 8}
+  - {type: rect, pos: [244, 188], size: [224, 122], outline: "#1f2a36", radius: 8}
+  - {type: text, text: "DRIVES", pos: [22, 42], size: [100, 14], font_size: 10, color: "#7d8b99"}
+  - {type: text, text: "I/O", pos: [204, 42], size: [104, 14], font_size: 10, color: "#7d8b99", align: right}
+  - {type: text, text: "TEMP", pos: [314, 42], size: [56, 14], font_size: 10, color: "#7d8b99", align: right}
+  - {type: text, text: "ARRAYS", pos: [22, 194], size: [100, 14], font_size: 10, color: "#7d8b99"}
+  - {type: text, text: "VOLUMES", pos: [254, 194], size: [100, 14], font_size: 10, color: "#7d8b99"}
+
+  # --- header ---------------------------------------------------------------------------
+  - {type: text, text: "{hostname}", pos: [14, 8], size: [150, 20], font_size: 16, interval: 60}
+  - {type: text, text: "CPU {cpu_percent:.0f}%  RAM {mem_percent:.0f}%  {cpu_temp:.0f}°C", pos: [150, 11],
+     size: [210, 16], font_size: 11, color: "#7d8b99", align: center, interval: 5}
+  - {type: text, text: "up {uptime:dur}", pos: [330, 9], size: [136, 18], color: "#fa963c", align: right}
+  - {type: text, text: "no RAID or ZFS", pos: [22, 246], size: [204, 18], color: "#56636f", align: center,
+     show_if: ["!raid0_name", "!zpool0_name"], interval: 60}
+
+  - {type: text, text: "{drive0_name}", pos: [22, 58], size: [76, 16], baseline: 70, show_if: drive0_name, interval: 60}
+  - {type: text, text: "{drive0_type}", pos: [100, 58], size: [40, 16], baseline: 70, font_size: 11, color: "#38c8d7", show_if: drive0_name, interval: 60}
+  - {type: text, text: "{drive0_size:size}", pos: [140, 58], size: [54, 16], baseline: 70, align: right, show_if: drive0_name, interval: 60}
+  - {type: text, text: "{drive0_model}", pos: [22, 73], size: [172, 13], font_size: 10, color: "#56636f", show_if: drive0_name, interval: 60}
+  - {type: text, text: "R {drive0_read:rate}", pos: [204, 58], size: [104, 16], baseline: 70, font_size: 11, color: "#ffd166", align: right, show_if: drive0_name}
+  - {type: text, text: "W {drive0_write:rate}", pos: [204, 72], size: [104, 15], font_size: 11, color: "#ff7b54", align: right, show_if: drive0_name}
+  - {type: text, text: "{drive0_temp:.0f}°C", pos: [314, 58], size: [56, 16], baseline: 70, align: right, color: "#56d364", color_by: drive0_temp, thresholds: [[45, "#ffd166"], [55, "#f85149"]], show_if: [drive0_name, drive0_temp], interval: 10}
+  - {type: bar, value: drive0_temp, min: 20, max: 60, pos: [376, 63], size: [82, 6], color: "#56d364", background: "#1f2a36", thresholds: [[45, "#ffd166"], [55, "#f85149"]], show_if: [drive0_name, drive0_temp], interval: 10}
+  - {type: text, text: "{drive1_name}", pos: [22, 88], size: [76, 16], baseline: 100, show_if: drive1_name, interval: 60}
+  - {type: text, text: "{drive1_type}", pos: [100, 88], size: [40, 16], baseline: 100, font_size: 11, color: "#38c8d7", show_if: drive1_name, interval: 60}
+  - {type: text, text: "{drive1_size:size}", pos: [140, 88], size: [54, 16], baseline: 100, align: right, show_if: drive1_name, interval: 60}
+  - {type: text, text: "{drive1_model}", pos: [22, 103], size: [172, 13], font_size: 10, color: "#56636f", show_if: drive1_name, interval: 60}
+  - {type: text, text: "R {drive1_read:rate}", pos: [204, 88], size: [104, 16], baseline: 100, font_size: 11, color: "#ffd166", align: right, show_if: drive1_name}
+  - {type: text, text: "W {drive1_write:rate}", pos: [204, 102], size: [104, 15], font_size: 11, color: "#ff7b54", align: right, show_if: drive1_name}
+  - {type: text, text: "{drive1_temp:.0f}°C", pos: [314, 88], size: [56, 16], baseline: 100, align: right, color: "#56d364", color_by: drive1_temp, thresholds: [[45, "#ffd166"], [55, "#f85149"]], show_if: [drive1_name, drive1_temp], interval: 10}
+  - {type: bar, value: drive1_temp, min: 20, max: 60, pos: [376, 93], size: [82, 6], color: "#56d364", background: "#1f2a36", thresholds: [[45, "#ffd166"], [55, "#f85149"]], show_if: [drive1_name, drive1_temp], interval: 10}
+  - {type: text, text: "{drive2_name}", pos: [22, 118], size: [76, 16], baseline: 130, show_if: drive2_name, interval: 60}
+  - {type: text, text: "{drive2_type}", pos: [100, 118], size: [40, 16], baseline: 130, font_size: 11, color: "#38c8d7", show_if: drive2_name, interval: 60}
+  - {type: text, text: "{drive2_size:size}", pos: [140, 118], size: [54, 16], baseline: 130, align: right, show_if: drive2_name, interval: 60}
+  - {type: text, text: "{drive2_model}", pos: [22, 133], size: [172, 13], font_size: 10, color: "#56636f", show_if: drive2_name, interval: 60}
+  - {type: text, text: "R {drive2_read:rate}", pos: [204, 118], size: [104, 16], baseline: 130, font_size: 11, color: "#ffd166", align: right, show_if: drive2_name}
+  - {type: text, text: "W {drive2_write:rate}", pos: [204, 132], size: [104, 15], font_size: 11, color: "#ff7b54", align: right, show_if: drive2_name}
+  - {type: text, text: "{drive2_temp:.0f}°C", pos: [314, 118], size: [56, 16], baseline: 130, align: right, color: "#56d364", color_by: drive2_temp, thresholds: [[45, "#ffd166"], [55, "#f85149"]], show_if: [drive2_name, drive2_temp], interval: 10}
+  - {type: bar, value: drive2_temp, min: 20, max: 60, pos: [376, 123], size: [82, 6], color: "#56d364", background: "#1f2a36", thresholds: [[45, "#ffd166"], [55, "#f85149"]], show_if: [drive2_name, drive2_temp], interval: 10}
+  - {type: text, text: "{drive3_name}", pos: [22, 148], size: [76, 16], baseline: 160, show_if: drive3_name, interval: 60}
+  - {type: text, text: "{drive3_type}", pos: [100, 148], size: [40, 16], baseline: 160, font_size: 11, color: "#38c8d7", show_if: drive3_name, interval: 60}
+  - {type: text, text: "{drive3_size:size}", pos: [140, 148], size: [54, 16], baseline: 160, align: right, show_if: drive3_name, interval: 60}
+  - {type: text, text: "{drive3_model}", pos: [22, 163], size: [172, 13], font_size: 10, color: "#56636f", show_if: drive3_name, interval: 60}
+  - {type: text, text: "R {drive3_read:rate}", pos: [204, 148], size: [104, 16], baseline: 160, font_size: 11, color: "#ffd166", align: right, show_if: drive3_name}
+  - {type: text, text: "W {drive3_write:rate}", pos: [204, 162], size: [104, 15], font_size: 11, color: "#ff7b54", align: right, show_if: drive3_name}
+  - {type: text, text: "{drive3_temp:.0f}°C", pos: [314, 148], size: [56, 16], baseline: 160, align: right, color: "#56d364", color_by: drive3_temp, thresholds: [[45, "#ffd166"], [55, "#f85149"]], show_if: [drive3_name, drive3_temp], interval: 10}
+  - {type: bar, value: drive3_temp, min: 20, max: 60, pos: [376, 153], size: [82, 6], color: "#56d364", background: "#1f2a36", thresholds: [[45, "#ffd166"], [55, "#f85149"]], show_if: [drive3_name, drive3_temp], interval: 10}
+  - {type: text, text: "{raid0_name} {raid0_level} {raid0_disks}", pos: [22, 214], size: [140, 16], baseline: 226, font_size: 12, show_if: raid0_name, interval: 5}
+  - {type: text, text: "{raid0_status}", pos: [130, 214], size: [96, 16], baseline: 226, font_size: 12, align: right, color: "#56d364", color_by: raid0_alert, thresholds: [[1, "#ffd166"], [2, "#f85149"]], show_if: raid0_name, interval: 5}
+  - {type: text, text: "{raid1_name} {raid1_level} {raid1_disks}", pos: [22, 234], size: [140, 16], baseline: 246, font_size: 12, show_if: raid1_name, interval: 5}
+  - {type: text, text: "{raid1_status}", pos: [130, 234], size: [96, 16], baseline: 246, font_size: 12, align: right, color: "#56d364", color_by: raid1_alert, thresholds: [[1, "#ffd166"], [2, "#f85149"]], show_if: raid1_name, interval: 5}
+  - {type: text, text: "zfs {zpool0_name}", pos: [22, 254], size: [140, 16], baseline: 266, font_size: 12, show_if: zpool0_name, interval: 10}
+  - {type: text, text: "{zpool0_state}", pos: [130, 254], size: [96, 16], baseline: 266, font_size: 12, align: right, color: "#56d364", color_by: zpool0_alert, thresholds: [[2, "#f85149"]], show_if: zpool0_name, interval: 10}
+  - {type: text, text: "zfs {zpool1_name}", pos: [22, 274], size: [140, 16], baseline: 286, font_size: 12, show_if: zpool1_name, interval: 10}
+  - {type: text, text: "{zpool1_state}", pos: [130, 274], size: [96, 16], baseline: 286, font_size: 12, align: right, color: "#56d364", color_by: zpool1_alert, thresholds: [[2, "#f85149"]], show_if: zpool1_name, interval: 10}
+  - {type: text, text: "{disk0_name}", pos: [254, 214], size: [104, 14], font_size: 11, color: "#c9d4df", show_if: disk0_name, interval: 30}
+  - {type: text, text: "{disk0_free:size} free {disk0_percent:>3.0f}%", pos: [318, 214], size: [140, 14], font_size: 11, align: right, show_if: disk0_name, color_by: disk0_percent, thresholds: [[90, "#f85149"]], interval: 30}
+  - {type: bar, value: disk0_percent, pos: [254, 229], size: [204, 5], color: "#38c8d7", background: "#1f2a36", thresholds: [[90, "#f85149"]], show_if: disk0_name, interval: 30}
+  - {type: text, text: "{disk1_name}", pos: [254, 240], size: [104, 14], font_size: 11, color: "#c9d4df", show_if: disk1_name, interval: 30}
+  - {type: text, text: "{disk1_free:size} free {disk1_percent:>3.0f}%", pos: [318, 240], size: [140, 14], font_size: 11, align: right, show_if: disk1_name, color_by: disk1_percent, thresholds: [[90, "#f85149"]], interval: 30}
+  - {type: bar, value: disk1_percent, pos: [254, 255], size: [204, 5], color: "#38c8d7", background: "#1f2a36", thresholds: [[90, "#f85149"]], show_if: disk1_name, interval: 30}
+  - {type: text, text: "{disk2_name}", pos: [254, 266], size: [104, 14], font_size: 11, color: "#c9d4df", show_if: disk2_name, interval: 30}
+  - {type: text, text: "{disk2_free:size} free {disk2_percent:>3.0f}%", pos: [318, 266], size: [140, 14], font_size: 11, align: right, show_if: disk2_name, color_by: disk2_percent, thresholds: [[90, "#f85149"]], interval: 30}
+  - {type: bar, value: disk2_percent, pos: [254, 281], size: [204, 5], color: "#38c8d7", background: "#1f2a36", thresholds: [[90, "#f85149"]], show_if: disk2_name, interval: 30}

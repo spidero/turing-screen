@@ -5,7 +5,8 @@
 #   --restart  same, then restart the systemd service (needs passwordless sudo)
 #   --docker   rsync, then `docker compose pull` + `up -d` (prebuilt image from ghcr.io, built by GitHub Actions;
 #              set TSS_TAG in the target's .env to use e.g. the dev image)
-# A local .env on the target (e.g. TSS_DEVICE=/dev/serial/by-id/...) is never overwritten.
+# Files local to the target are never overwritten: .env (e.g. TSS_DEVICE=/dev/serial/by-id/...),
+# config.local.yaml (settings over config.yaml) and compose.override.yaml (e.g. to mount config.local.yaml).
 set -euo pipefail
 TARGET="${1:-${TSS_TARGET:?usage: tools/deploy.sh user@host [--docker|--restart]  (or set TSS_TARGET)}}"
 MODE="${2:-}"
@@ -13,7 +14,7 @@ DIR="turing-screen"
 cd "$(dirname "$0")/.."
 
 rsync -a --delete --exclude .git --exclude .venv --exclude __pycache__ --exclude 'preview*.png' \
-  --exclude .env ./ "$TARGET:$DIR/"
+  --exclude .env --exclude config.local.yaml --exclude compose.override.yaml ./ "$TARGET:$DIR/"
 
 if [ "$MODE" = "--docker" ]; then
   ssh "$TARGET" "cd $DIR && docker compose pull && docker compose up -d && docker compose ps"

@@ -1,9 +1,10 @@
 # Minimal image for turing-screen.
 # - Pillow is built from source with only PNG (zlib) and FreeType support.
-# - Python is copied from the official image without pip, tests, SSL, curses, sqlite, tkinter ...,
-#   with precompiled bytecode (.pyc) for a fast start.
+# - Python is copied from the official image without pip, tests, curses, sqlite, tkinter ...,
+#   with precompiled bytecode (.pyc) for a fast start. ssl, urllib, http, json and email stay: the
+#   weather, Pi-hole/AdGuard and public IP widgets call web APIs (weather over HTTPS).
 # - The final image is built FROM scratch: musl, busybox, the shared libraries the copied binaries
-#   need and nothing else (no apk, no OpenSSL). Unused stdlib modules were checked by running the
+#   need (OpenSSL for HTTPS) and CA certificates, nothing else (no apk). Unused stdlib modules were checked by running the
 #   program and listing sys.modules (see Dockerfile history in git).
 
 ARG PYTHON=3.13
@@ -30,17 +31,17 @@ RUN apk add --no-cache scanelf \
  && L=/usr/local/lib/python${PYTHON} \
  && rm -rf $L/ensurepip $L/idlelib $L/tkinter $L/turtledemo $L/test $L/lib2to3 $L/pydoc_data \
            $L/sqlite3 $L/curses $L/dbm $L/venv $L/site-packages/pip* $L/config-* \
-           $L/lib-dynload/_tkinter* $L/lib-dynload/_sqlite3* $L/lib-dynload/_ssl* $L/lib-dynload/_hashlib* \
+           $L/lib-dynload/_tkinter* $L/lib-dynload/_sqlite3* \
            $L/lib-dynload/_curses* $L/lib-dynload/readline* $L/lib-dynload/_dbm* $L/lib-dynload/_gdbm* \
            $L/lib-dynload/_test* $L/lib-dynload/xx* \
-           $L/asyncio $L/email $L/xml $L/multiprocessing $L/unittest $L/_pyrepl $L/http $L/urllib \
-           $L/html $L/ctypes $L/concurrent $L/xmlrpc $L/wsgiref $L/zoneinfo $L/tomllib $L/json \
+           $L/asyncio $L/xml $L/multiprocessing $L/unittest $L/_pyrepl \
+           $L/html $L/ctypes $L/concurrent $L/xmlrpc $L/wsgiref $L/zoneinfo $L/tomllib \
            $L/turtle.py $L/pydoc.py $L/doctest.py $L/tarfile.py $L/_pydecimal.py $L/mailbox.py \
-           $L/smtplib.py $L/imaplib.py $L/ftplib.py $L/poplib.py $L/nntplib.py $L/ssl.py $L/pdb.py \
+           $L/smtplib.py $L/imaplib.py $L/ftplib.py $L/poplib.py $L/nntplib.py $L/pdb.py \
            $L/lib-dynload/_asyncio* $L/lib-dynload/_ctypes* $L/lib-dynload/_multiprocessing* \
            $L/lib-dynload/_posixshmem* $L/lib-dynload/_elementtree* $L/lib-dynload/pyexpat* \
            $L/lib-dynload/_codecs_* $L/lib-dynload/_multibytecodec* $L/lib-dynload/_uuid* \
-           $L/lib-dynload/_zoneinfo* $L/lib-dynload/_json* $L/lib-dynload/mmap* $L/lib-dynload/_xx* \
+           $L/lib-dynload/_zoneinfo* $L/lib-dynload/mmap* $L/lib-dynload/_xx* \
            /usr/local/bin/pip* /usr/local/bin/idle* /usr/local/bin/pydoc* /usr/local/bin/*-config \
            /usr/local/include /usr/local/share /usr/local/lib/pkgconfig /usr/local/lib/*.a \
  && find $L/encodings -name '*.py' ! -name '__init__.py' ! -name 'aliases.py' ! -name 'utf_8*.py' \
@@ -55,10 +56,10 @@ RUN apk add --no-cache scanelf \
 
 FROM alpine:${ALPINE} AS rootfs
 COPY --from=python /usr/local /usr/local
-RUN apk add --no-cache $(cat /usr/local/.runtime-deps) && rm /usr/local/.runtime-deps \
+RUN apk add --no-cache $(cat /usr/local/.runtime-deps) ca-certificates-bundle && rm /usr/local/.runtime-deps \
  && apk add --no-cache scanelf \
  && rm -rf /sbin/apk /lib/apk /etc/apk /usr/share/apk /var/cache/apk /usr/bin/ssl_client \
-           /usr/lib/libapk* /usr/lib/libcrypto* /usr/lib/libssl* /usr/lib/engines-* /usr/lib/ossl-modules /etc/ssl* \
+           /usr/lib/libapk* /usr/lib/engines-* /usr/lib/ossl-modules /etc/ssl/misc /etc/ssl/private \
            /usr/share/man /usr/share/doc \
  && missing=$(scanelf --needed --nobanner --format '%n#p' --recursive /usr /lib /bin /sbin \
       | tr ',' '\n' | sort -u | while read so; do \
